@@ -3,7 +3,7 @@
   "title": "Wild encounter",
   "overlay": {
     "kind": "dialog",
-    "width": 360,
-    "height": 540
+    "width": 368,
+    "height": 580
   }
 }

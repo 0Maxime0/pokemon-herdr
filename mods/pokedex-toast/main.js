@@ -1,16 +1,43 @@
-// Notifications for the pokedex layout. Ordinary ones look like Herdr's own toast. A wild encounter
-// (its icon is a Pokemon sprite) reopens itself as a window centered over the layout (no keyboard grab)
-// with a flashing battle card and a sound, gone after its timeout. It only arrives when the person opted
-// in (the mirror checks shouldAlert()); the Pokemon itself waits in the tall grass either way.
+// Notifications for the Kanto MK-I Pokedex layout. Ordinary notifications use a sleek dark-emerald
+// Pokedex card with crimson hardware trim; wild encounters open a refined Gen 1 hardware arrival card
+// (smooth pulse, Catch Now / Later actions — and the bottom-right Field HUD keeps the wild Pokemon
+// accessible if you dismiss it for later).
 
-import { View, div, image } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, closeOverlay, openOverlay, run, playSound } from "herdr";
 
-const STRIPE = { error: "#9b293a", warning: "#ffd07a", success: "#9be29b", info: "#71d5df" };
+const STRIPE = { error: "#ff4757", warning: "#ffc845", success: "#4ce68a", info: "#2cc8ff" };
 const SPRITE = /^mods\/pokedex-agents\/pokemon\/\d+\.png$/;
 const PIXEL = "PxPlus IBM VGA 8x16";
-const C = { screen: "#17251f", lcd: "#d9e8bc", ink: "#244438", cream: "#f7eed7", housing: "#9b293a", gold: "#ffd07a" };
+const ART = "mods/pokedex-console/art";
+const C = {
+  screenDeep: "#0e1a15",
+  screen: "#14251e",
+  panel: "#1c3329",
+  raised: "#264437",
+  line: "#2b4d3e",
+  lcd: "#d6ecb6",
+  ink: "#173026",
+  cream: "#f8f2e4",
+  creamSoft: "#f5c2ca",
+  muted: "#9bb5a5",
+  crimson: "#c41e3a",
+  crimsonDark: "#7a0e22",
+  crimsonDeep: "#4d0815",
+  crimsonHi: "#e8475f",
+  bezelHi: "#f8f4ea",
+  lensRim: "#0c6ba3",
+  lensGlint: "#e8fbff",
+  gold: "#f0c75e",
+  cyan: "#2cc8ff",
+  ledRed: "#ff4757",
+  ledAmber: "#ffc845",
+  ledGreen: "#4ce68a",
+  key: "#252a30",
+  keyHi: "#3b424b",
+  keyEdge: "#14171b",
+};
 
 const isEncounter = (p) => SPRITE.test(p.icon ?? "") && /^A wild /.test(p.title ?? "");
 
@@ -20,14 +47,14 @@ export default class PokedexToast extends View {
     if (!isEncounter(p)) return;
     if (!p.window) {
       openOverlay({
-        mod: "pokedex-toast", kind: "window", key: "pokedex-wild", width: 460, height: 140,
+        mod: "pokedex-toast", kind: "window", key: "pokedex-wild", width: 452, height: 156,
         props: { title: p.title, body: p.body, icon: p.icon, action: p.action, timeout: p.timeout, window: true },
       });
       closeOverlay(p.overlay);
       return;
     }
     playSound("blocked");
-    cx.timer.after(p.timeout ?? 15000, () => closeOverlay(props().overlay));
+    cx.timer.after(p.timeout ?? 12000, () => closeOverlay(props().overlay));
   }
 
   open(p) {
@@ -35,38 +62,71 @@ export default class PokedexToast extends View {
     closeOverlay(p.overlay);
   }
 
-  encounter(p) {
-    const name = (p.title ?? "").replace(/^A wild /, "").replace(/ appeared!$/, "");
-    return div().id("toast").relative().size_full().rounded(6).bg(C.screen).cursor_pointer()
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click(() => this.open(p))
-      // The frame flashes between housing red and gold, like a battle starting.
-      .child(div().absolute().top(0).left(0).size_full().rounded(6).border(4).border_color(C.gold)
-        .loop("opacity", { from: 0.25, to: 1, period: 500 }))
-      .child(div().absolute().top(0).left(0).size_full().rounded(6).border(2).border_color(C.housing))
-      .child(h_flex().size_full().px(16).gap(14).items_center()
-        .child(div().size(92).flex_none().rounded(46).bg(C.lcd).border(3).border_color(C.housing)
-          .flex().items_center().justify_center()
-          .child(image(p.icon).size(84).loop("top", { from: 0, to: -5, period: 700 })))
-        .child(v_flex().flex_1().min_w(0).gap(5)
-          .child(h_flex().gap(8).items_center()
-            .child(div().size(22).flex_none().rounded(4).bg(C.housing).flex().items_center().justify_center()
-              .font_family(PIXEL).text_size(16).text_color(C.cream).child("!")
-              .loop("opacity", { from: 0.3, to: 1, period: 350 }))
-            .child(div().font_family(PIXEL).text_size(13).text_color(C.gold).child("WILD POKEMON")))
-          .child(div().truncate().font_family(PIXEL).text_size(22).line_height("24px").text_color(C.cream)
-            .child(`${name.toUpperCase()} APPEARED!`))
-          .child(h_flex().gap(6).items_center()
-            .child(div().px(8).py(3).rounded(4).bg(C.lcd).text_color(C.ink).text_size(12).font_semibold().child("Throw a Poke Ball"))
-            .child(div().flex_1().min_w(0).truncate().text_size(11).text_color("#b6c6b8").child(p.body ?? "It's waiting in the tall grass."))))
-        .child(div().id("wild-close").self_start().mt(10).size(22).flex_none().flex().items_center().justify_center()
-          .rounded(4).text_color("#b6c6b8").text_size(14).hover((s) => s.bg("#244438").text_color(C.cream))
-          .on_click((_e, cx) => { cx.stop_propagation(); closeOverlay(p.overlay); })
-          .child("\u00d7")));
+  miniLens() {
+    return div().size(18).flex_none().rounded(9).bg(C.crimsonDeep).p(1.5)
+      .child(div().size_full().rounded(8).bg(C.bezelHi).p(1.5)
+        .child(div().size_full().rounded(6).bg(C.lensRim).p(1)
+          .child(div().relative().size_full().rounded(5).bg(C.cyan)
+            .child(div().absolute().top(1).left(1).w(3.5).h(2).rounded(2).bg(C.lensGlint)))));
   }
 
-  // Ordinary notifications as a Pokedex screen: dark LCD panel in the red frame, a level-colored dot
-  // before the pixel title, and the icon (a sprite for game news) in a light LCD chip.
+  miniLed(color) {
+    return div().size(6).flex_none().rounded(3).bg(C.crimsonDeep).p(1)
+      .child(div().size_full().rounded(2).bg(color));
+  }
+
+  encounter(p) {
+    const name = (p.title ?? "").replace(/^A wild /, "").replace(/ appeared!$/, "");
+    return v_flex().id("toast").relative().size_full().rounded(10).bg(C.screenDeep)
+      .border_2().border_color(C.crimson).overflow_hidden().font_family("Geist")
+      // Crimson Gen 1 Pokédex top lid
+      .child(v_flex().flex_none().bg(C.crimson).border_b(1.5).border_color(C.crimsonDeep)
+        .child(div().h(1.5).w_full().bg(C.crimsonHi).opacity(0.75))
+        .child(h_flex().h(30).px(10).gap(7).items_center()
+          .child(this.miniLens())
+          .child(h_flex().gap(3).items_center()
+            .child(this.miniLed(C.ledRed))
+            .child(this.miniLed(C.ledAmber))
+            .child(this.miniLed(C.ledGreen)))
+          .child(div().flex_1().font_family(PIXEL).text_size(12).text_color(C.cream).child("WILD ENCOUNTER DETECTED"))
+          .child(div().id("wild-close").size(20).flex_none().flex().items_center().justify_center()
+            .rounded(4).bg(C.key).border_1().border_color(C.keyEdge).cursor_pointer()
+            .hover((s) => s.bg(C.ledRed))
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { cx.stop_propagation(); closeOverlay(p.overlay); })
+            .child(svg("mods/pane/close.svg").size(10).text_color(C.cream)))))
+      // Battle arrival card body
+      .child(h_flex().flex_1().px(14).gap(14).items_center()
+        // Backlit sage-LCD Pokeball battle ring with smooth breathing gold rim
+        .child(div().relative().size(84).flex_none().rounded(42).bg(C.lcd)
+          .border(2.5).border_color(C.gold).overflow_hidden()
+          .flex().items_center().justify_center()
+          .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(66).opacity(0.85))
+          .child(image(p.icon).size(78).flex_none().loop("top", { from: 0, to: -4, period: 850 })))
+        .child(v_flex().flex_1().min_w(0).gap(6)
+          .child(v_flex().gap(2)
+            .child(div().truncate().font_family(PIXEL).text_size(20).line_height("21px").text_color(C.cream)
+              .child(`${name.toUpperCase()} APPEARED!`))
+            .child(div().truncate().text_size(11.5).text_color(C.muted)
+              .child(p.body ?? "Waiting in the tall grass.")))
+          .child(h_flex().gap(8).items_center()
+            .child(h_flex().id("wild-catch").h(28).px(10).gap(6).items_center().rounded(5)
+              .bg(C.lcd).border_1().border_color(C.crimsonDeep).border_b(2)
+              .text_color(C.ink).text_size(12).font_semibold().cursor_pointer()
+              .hover(s => s.bg(C.cyan))
+              .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+              .on_click((_e, cx) => { cx.stop_propagation(); this.open(p); })
+              .child(image(`${ART}/pokeball.svg`).size(14).flex_none())
+              .child("Catch Now"))
+            .child(div().id("wild-later").h(28).px(10).flex().items_center().rounded(5)
+              .bg(C.key).border_1().border_color(C.keyEdge).border_b(2)
+              .text_color(C.cream).text_size(11.5).font_semibold().cursor_pointer()
+              .hover(s => s.bg(C.keyHi).border_color(C.cyan))
+              .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+              .on_click((_e, cx) => { cx.stop_propagation(); closeOverlay(p.overlay); })
+              .child("Later")))));
+  }
+
   render() {
     const p = props() ?? {};
     const stripe = STRIPE[p.level] ?? STRIPE.info;
@@ -76,19 +136,21 @@ export default class PokedexToast extends View {
     return h_flex()
       .id("toast")
       .size_full()
-      .px(14)
+      .px(12)
       .gap(12)
       .items_center()
-      .bg(C.screen)
-      .border(2)
-      .border_color(C.housing)
-      .rounded(6)
+      .bg(C.screenDeep)
+      .border_2()
+      .border_color(C.crimson)
+      .border_l(4)
+      .rounded(8)
       .font_family("Geist")
       .cursor_pointer()
-      .hover((s) => s.bg("#1f3529"))
+      .hover((s) => s.bg(C.screen))
       .on_click(() => this.open(p))
-      .child(div().size(34).flex_none().rounded(4).bg(C.lcd).flex().items_center().justify_center()
-        .child(p.icon ? image(p.icon).size(SPRITE.test(p.icon) ? 32 : 18).flex_none() : div().size(10).rounded(5).bg(stripe)))
+      .child(div().size(38).flex_none().rounded(6).bg(C.lcd).border_1().border_color(C.crimsonDeep)
+        .flex().items_center().justify_center()
+        .child(p.icon ? image(p.icon).size(SPRITE.test(p.icon) ? 34 : 18).flex_none() : div().size(10).rounded(5).bg(stripe)))
       .child(
         v_flex()
           .flex_1()
@@ -96,12 +158,13 @@ export default class PokedexToast extends View {
           .overflow_hidden()
           .child(h_flex().min_w(0).gap(6).items_center()
             .child(div().size(7).flex_none().rounded(4).bg(stripe))
-            .child(div().min_w(0).truncate().font_family(PIXEL).text_size(14).line_height("16px").text_color(C.cream).child((login ? `${login[1]} needs a login: run` : p.title ?? "").toUpperCase())))
-          .when(!login && Boolean(p.body), (el) => el.child(div().truncate().text_size(12).text_color("#b6c6b8").child(p.body ?? "")))
+            .child(div().min_w(0).truncate().font_family(PIXEL).text_size(14).line_height("16px").text_color(C.cream)
+              .child((login ? `${login[1]} needs a login: run` : p.title ?? "").toUpperCase())))
+          .when(!login && Boolean(p.body), (el) => el.child(div().truncate().text_size(12).text_color(C.muted).child(p.body ?? "")))
           .when(Boolean(login), (el) => el.child(h_flex().gap(8).items_center()
-            .child(div().flex_1().min_w(0).truncate().tooltip(command).text_size(12).text_color("#b6c6b8").child(command))
-            .child(div().id("toast-login-copy").flex_none().px(6).py(3).rounded(4).bg(C.lcd)
-              .text_size(12).text_color(C.ink).cursor_pointer().hover(s => s.bg(C.cream))
+            .child(div().flex_1().min_w(0).truncate().tooltip(command).text_size(12).text_color(C.muted).child(command))
+            .child(div().id("toast-login-copy").flex_none().px(7).py(3).rounded(4).bg(C.lcd)
+              .text_size(11.5).font_semibold().text_color(C.ink).cursor_pointer().hover(s => s.bg(C.cyan))
               .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(command); this.copied = true; cx.notify(); })
               .child(this.copied ? "Copied" : "Copy")))),
       );

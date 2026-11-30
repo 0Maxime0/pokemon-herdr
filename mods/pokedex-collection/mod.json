@@ -2,5 +2,5 @@
   "place": "none",
   "title": "Kanto Pokedex",
   "focusable": true,
-  "overlay": { "width": 1100, "height": 900 }
+  "overlay": { "width": 1040, "height": 680 }
 }

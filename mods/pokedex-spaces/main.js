@@ -1,8 +1,6 @@
-// Modified from Herdr's shipped mod (Apache License 2.0, see LICENSE): pixel-art restyle.
+// Modified from Herdr's shipped mod (Apache License 2.0, see LICENSE): Gen 1 Pokedex ivory-bezel screen restyle.
 // Workspace spaces: stable colored avatars, worktrees under their checkout,
-// grouped by machine when more than one is known. After a space's name, the repo
-// its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
-// switch, right-click for its menu, drag to reorder.
+// grouped by machine when more than one is known. Click to switch, right-click for its menu, drag to reorder.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -21,48 +19,64 @@ function find(node, id) {
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
 // Where a space is now: its first terminal's live folder, else where it was made.
-// `ps`: panes(), read once by the caller (each read copies every pane).
 function place(s, ps) {
   const tabs = new Set((s.tabs ?? []).map((c) => c.id));
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
-// One tight line per space; its folder, repo and branch are in the row's tooltip.
-const rowHeight = ({ tree }) => (tree ? 26 : 28);
-const RAIL_CELL = 32;
+const rowHeight = ({ tree }) => (tree ? 25 : 27);
+const RAIL_CELL = 34;
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
 const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
 const base = (path) => path.replace(/[/\\]+$/, "").split(/[/\\]/).pop();
-// Changes made outside Herdr (an editor's save, a commit in another app): looked
-// for this often, in repos the list shows, while the window is in front.
 const FALLBACK = 60000;
 
-// What a stored color name looks like on an avatar (the same in every mod
-// that draws space avatars): one strong color per hue, light and dark alike.
-const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
+const MARK = { ansi6: "#2cc8ff", ansi3: "#f08a4b", ansi4: "#5b8def", ansi5: "#9b7cf6", ansi2: "#4ce68a", ansi1: "#e85d8a" };
 
-// Pixel look. Fonts load from this mod's fonts/ folder.
-const PX = "PxPlus IBM VGA 8x16"; // headings and names
-const PXS = "Pixelated MS Sans Serif"; // small print (the sidebar uses PX at 14 instead)
-const LCD = "#d9e8bc";
-const SCREEN = "#244438";
-const HOUSING = "#244438";
-const RED = "#355746";
-const TRIM = "#71d5df";
-const CREAM = "#d9e8bc";
-const LENS = "#71d5df";
+// Kanto MK-I Gen 1 Pokedex Screen palette
+const PX = "PxPlus IBM VGA 8x16";
+const CHASSIS = "#9c142b";
+const CHASSIS_DARK = "#7a0e22";
+const CHASSIS_DEEP = "#4d0815";
+const CHASSIS_HI = "#e8475f";
+const BEZEL = "#e6e0d0";
+const BEZEL_HI = "#f6f2e7";
+const BEZEL_SHADE = "#ada694";
+const KEY = "#252a30";
+const LCD = "#d6ecb6";
+const SCREEN = "#0e1a15";
+const SCREEN_PANEL = "#172b22";
+const SCREEN_RAISED = "#213c30";
+const SCREEN_LINE = "#29483b";
+const INK = "#173026";
+const TRIM = "#2cc8ff";
+const CREAM = "#f8f2e4";
+const CREAM_SOFT = "#c5d8c8";
+const LED_RED = "#e02944";
+const LED_AMBER = "#ffc845";
+const LED_GREEN = "#4ce68a";
 const ART = "mods/pokedex-spaces/art";
-// A heading: icon, LABEL, a rule to the edge, then whatever goes on the right.
+
+function normFolder(at) {
+  if (!at) return "";
+  const h = home();
+  const normAt = at.replace(/\\/g, "/");
+  const normH = h.replace(/\\/g, "/").replace(/\/+$/, "");
+  if (normAt === normH) return "~";
+  if (normAt.toLowerCase().startsWith((normH + "/").toLowerCase())) return "~" + normAt.slice(normH.length);
+  return at;
+}
+
+// A heading inside the dark phosphor screen: icon, LABEL, subtle rule, count pill and +.
 export function pixelHeading(t, { icon, label, color, right = [] }) {
-  return h_flex().flex_1().min_w(0).gap(7).items_center()
-    .when(Boolean(icon), el => el.child(image(icon).w(14).h(12).flex_none()))
-    .child(div().flex_none().max_w(150).truncate().font_family(PX).text_size(16).line_height("16px").text_color(color).child(label.toUpperCase()))
-    .child(div().flex_1().min_w(8).h(1).bg(color + "66"))
+  return h_flex().flex_1().min_w(0).gap(6).items_center()
+    .when(Boolean(icon), el => el.child(image(icon).w(13).h(11).flex_none()))
+    .child(div().flex_none().max_w(130).truncate().font_family(PX).text_size(14).line_height("14px").text_color(color).child(label.toUpperCase()))
+    .child(div().flex_1().min_w(6).h(1).bg(SCREEN_LINE))
     .children(right);
 }
 
-// A space speaks up only when something in it needs you.
 export function glyph(status) {
-  return status === "blocked" || status === "done" ? "●" : "·";
+  return status === "blocked" || status === "done" ? "\u25cf" : "\u00b7";
 }
 
 export function tone(t, status) {
@@ -71,16 +85,14 @@ export function tone(t, status) {
 
 export default class Spaces extends View {
   init(_props, cx) {
-    this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
-    this.checked = {}; // where() -> when it was last looked at
-    this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
-    this.pending = new Set(); // where()s to look at next
-    this.busy = {}; // pane -> an agent working or a program in front of its shell
-    this.ready = {}; // machine -> its layout was readable at the last look
-    this.at = {}; // space -> its where() at the last look
-    this.watching = new Set(); // local repos' git folders
-    // Spaces made while this runs wait (at most a moment) for their git, so a
-    // worktree appears under its repo instead of jumping there.
+    this.git = {};
+    this.checked = {};
+    this.unsure = new Set();
+    this.pending = new Set();
+    this.busy = {};
+    this.ready = {};
+    this.at = {};
+    this.watching = new Set();
     this.shown = new Set(spaces().map((s) => s.id));
     this.born = {};
     this.pressed = null;
@@ -91,8 +103,6 @@ export default class Spaces extends View {
     this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => this.refreshMachines(cx));
-    // `git status` walks the whole tree, on another machine a process there:
-    // only when its answer could have changed (see `due`).
     cx.timer.every(250, (cx) => this.checkNew(cx));
   }
 
@@ -105,11 +115,7 @@ export default class Spaces extends View {
     if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now)) cx.notify();
   }
 
-  // Places whose git could have changed: new ones (a new space, a cd), where a
-  // command or an agent's turn just ended (a checkout, a commit, edits), those on
-  // a machine that is back, and repos in view whose fallback is due.
   due(now, sp, ps) {
-    // Moved there: what it knew of that place may be old.
     const at = {};
     for (const s of sp) at[s.id] = where(s, ps);
     const keys = new Set(Object.values(at).filter((k) => JSON.parse(k)[1]));
@@ -139,7 +145,6 @@ export default class Spaces extends View {
     return due;
   }
 
-  // `key` and the other places in its repo (a commit there moves their ahead/behind).
   sameRepo(key, keys) {
     const repo = this.git[key]?.repo;
     return [key, ...(repo ? [...keys].filter((k) => this.git[k]?.repo === repo) : [])];
@@ -199,7 +204,6 @@ export default class Spaces extends View {
     });
   }
 
-  // One look at a time, each place once however often it was asked for meanwhile.
   refreshGit(keys, cx) {
     for (const k of keys) this.pending.add(k);
     if (this.refreshing) return;
@@ -217,22 +221,17 @@ export default class Spaces extends View {
     });
   }
 
-  // One place's git: branch, ahead/behind, its repo.
   async check(key, cx) {
     const [on, cwd] = JSON.parse(key);
     this.checked[key] = Date.now();
     this.unsure.delete(key);
     try {
-      // No optional locks: a status that touched the index would wake the watch again.
-      // Writes nothing under .git (index lock, fsmonitor cookie): watch() would wake on it.
       const r = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch"], { cwd, on });
       if (r.code !== 0) {
-        // Only git's own "no" is remembered as no repo; anything else is asked again.
         if (!/not a git repository/i.test(r.stderr)) this.unsure.add(key);
         this.git[key] = null;
         return;
       }
-      // The repo's own .git folder names it; a worktree's top differs from it.
       const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
       const common = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on });
       const repo = common.stdout.trim();
@@ -249,7 +248,6 @@ export default class Spaces extends View {
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
     } catch {
-      // Couldn't ask (the machine is away): keep what it showed, look again later.
       this.git[key] ??= null;
       this.unsure.add(key);
     }
@@ -270,7 +268,6 @@ export default class Spaces extends View {
   }
 
   menu(w) {
-    // A popup is as tall as its items; height is only the most.
     openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
   }
 
@@ -279,12 +276,10 @@ export default class Spaces extends View {
       && this.ordering.machines.every(name => machines().some(m => m.name === name && m.layout === "ready"));
   }
 
-  // Spaces in order, each worktree space moved under its main checkout's.
   ordered() {
     const sp = spaces(), ps = panes();
     const ready = (w) => this.shown.has(w.id) || where(w, ps) in this.git || Date.now() - (this.born[w.id] ??= Date.now()) > 1500;
     for (const w of sp) if (!this.shown.has(w.id) && ready(w)) this.shown.add(w.id);
-    // Spaces of one machine with the same name are numbered in list order, so they can be told apart.
     const total = {}, nth = {};
     const same = (w) => JSON.stringify([w.machine ?? null, w.name]);
     for (const w of sp) total[same(w)] = (total[same(w)] ?? 0) + 1;
@@ -293,17 +288,15 @@ export default class Spaces extends View {
     const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
     const nested = (r) => r.g?.linked && mains.has(r.g.repo);
     const out = [];
-    const placed = new Set(); // repos whose worktrees are listed (under the first of its spaces)
+    const placed = new Set();
     for (const r of list) {
       if (nested(r)) continue;
       out.push({ ...r, tree: null });
       if (!r.g || r.g.linked || placed.has(r.g.repo)) continue;
       placed.add(r.g.repo);
       const kids = list.filter((k) => nested(k) && k.g.repo === r.g.repo);
-      kids.forEach((k, n) => out.push({ ...k, tree: n === kids.length - 1 ? "└─" : "├─" }));
+      kids.forEach((k, n) => out.push({ ...k, tree: n === kids.length - 1 ? "\u2514\u2500" : "\u251c\u2500" }));
     }
-    // Simulate the batch so later indexes include earlier moves. An attempted
-    // write can lose a sync conflict: allow the echo to settle before retrying.
     const order = sp.map(w => w.id);
     const target = out.map(r => r.w.id);
     const key = JSON.stringify([order, target, machines()]);
@@ -324,7 +317,6 @@ export default class Spaces extends View {
     return out.filter(r => this.shown.has(r.w.id));
   }
 
-  // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
     const rows = this.ordered();
     const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
@@ -334,7 +326,7 @@ export default class Spaces extends View {
       return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
         || spaces().some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
     };
-    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).font_family(PX).text_size(14).text_color(CREAM).child(collapsed ? "…" : "Loading…");
+    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).font_family(PX).text_size(13).text_color(CREAM_SOFT).child(collapsed ? "\u2026" : "Loading\u2026");
     if (!remote.length && (collapsed || (loading(null) && !rows.length))) return loading(null) && !rows.length ? [loadingRow(null)] : rows.map(draw);
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
@@ -345,10 +337,10 @@ export default class Spaces extends View {
       const rebuilt = this.rebuilt(machine) || !!repair;
       const folded = this.folded.has(m);
       const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none();
-      const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(HOUSING).bg(connected ? LENS : CREAM);
-      const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().font_family(PX).text_size(14).text_color(CREAM)
-        .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
-        .cursor_pointer().hover(s => s.bg(RED))
+      const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(CHASSIS).bg(connected ? TRIM : CREAM);
+      const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 6).gap(6).items_center().font_family(PX).text_size(13).text_color(CREAM)
+        .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(m ? `${m} \u00b7 ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
+        .cursor_pointer().hover(s => s.bg(collapsed ? CHASSIS_DARK : SCREEN_RAISED))
         .on_click((_e, cx) => {
           folded ? this.folded.delete(m) : this.folded.add(m);
           localStorage.setItem("machines.folded", JSON.stringify([...this.folded]));
@@ -359,27 +351,29 @@ export default class Spaces extends View {
         .when(!collapsed, el => el.child(div().flex_1().truncate().child(m ?? "This computer"))
           .when(!connected && !rebuilt, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
           .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
-            .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
-            .child(div().id(`machine-connect-${m}`).text_color(repair?.error ? "#ffd3a8" : CREAM)
-              .hover(s => s.text_color(LENS))
+            .child(div().max_w(120).truncate().child(repair?.error || "rebuilt \u00b7"))
+            .child(div().id(`machine-connect-${m}`).text_color(repair?.error ? LED_AMBER : CREAM)
+              .hover(s => s.text_color(TRIM))
               .tooltip(repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.")
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
-              .child(repair?.busy ? "Connecting…" : "Connect"))))
-          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(RED).text_color(LENS))
+              .child(repair?.busy ? "Connecting\u2026" : "Connect"))))
+          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(SCREEN_RAISED).text_color(TRIM))
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
-          .child(div().size(6).rounded(3).flex_none().bg(connected ? LENS : CREAM))
+          .child(div().size(6).rounded(3).flex_none().bg(connected ? TRIM : CREAM))
           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
-      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
-        .text_size(12).text_color(CREAM).hover(s => s.bg(RED).text_color(LENS))
+      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(5)
+        .text_size(12).text_color(CREAM_SOFT).hover(s => s.bg(collapsed ? CHASSIS_DARK : SCREEN_RAISED).text_color(TRIM))
         .on_click(() => run("space.new", { machine: m ?? "" }))
         .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
           .child(h_flex().size(18).rounded(5).border_1().border_color(CREAM).items_center().justify_center()
             .child(svg("mods/workspace-chrome/plus.svg").size(10))))
-        .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(12)).child(div().font_family(PX).text_size(14).child("New space there")));
+        .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(12)).child(div().font_family(PX).text_size(13).child("New space there")));
       if (!collapsed && rebuilt) return [head];
-      // Pixel heading for a reachable machine: icon, NAME ─── count +
-      const pixelHead = !collapsed && h_flex().id(`machine-${m ?? "local"}`).h(30).mt(6).flex_none().px(4).items_center().bg(RED).border_l(2).border_color(TRIM)
-        .cursor_pointer()
+
+      // Crisp machine band inside the dark emerald screen — padded generously so count & + never clip
+      const pixelHead = !collapsed && h_flex().id(`machine-${m ?? "local"}`).h(26).mt(3).mb(2).flex_none().pl(7).pr(6).items_center()
+        .rounded(4).bg(SCREEN_PANEL).border_l(2.5).border_color(connected ? TRIM : LED_AMBER)
+        .cursor_pointer().hover(s => s.bg(SCREEN_RAISED))
         .on_click((_e, cx) => {
           folded ? this.folded.delete(m) : this.folded.add(m);
           localStorage.setItem("machines.folded", JSON.stringify([...this.folded]));
@@ -388,12 +382,16 @@ export default class Spaces extends View {
         .child(pixelHeading(t, {
           icon: `${ART}/${m ? "server" : "monitor"}.svg`,
           label: m ?? "This machine",
-          color: connected ? CREAM : "#e5c2aa",
+          color: connected ? LCD : LED_AMBER,
           right: [
-            div().flex_none().font_family(PX).text_size(16).line_height("16px").text_color(CREAM)
+            div().flex_none().px(5).py(1).rounded(3).bg(SCREEN).border_1().border_color(SCREEN_LINE)
+              .font_family(PX).text_size(12).line_height("12px").text_color(connected ? CREAM : LED_AMBER)
               .child(connected ? String(mine.length) : (machine?.state ?? "asleep").replace(/_/g, " ")),
-            ...(connected ? [div().id(`machine-add-${m ?? "local"}`).flex_none().px(3).font_family(PX).text_size(16).line_height("16px").text_color(CREAM)
-              .hover(s => s.text_color(LENS))
+            ...(connected ? [div().id(`machine-add-${m ?? "local"}`).size(18).flex_none().flex().items_center().justify_center()
+              .rounded(3).bg(SCREEN).border_1().border_color(SCREEN_LINE)
+              .font_family(PX).text_size(13).line_height("13px").text_color(CREAM)
+              .hover(s => s.bg(TRIM).text_color(INK).border_color(TRIM))
+              .tooltip(`New space on ${m ?? "this computer"}`)
               .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")] : []),
           ],
         }));
@@ -403,23 +401,15 @@ export default class Spaces extends View {
     });
   }
 
-  // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
-  // branch goes when the name already says it (a worktree is named after its branch),
-  // and master/main go: nearly every space is on one.
   gitArrows(g, on) {
-    return h_flex()
-      .flex_none()
-      .gap(5)
-      .items_center()
-      .font_family(PX)
-      .text_size(14)
-      .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(on ? SCREEN : LCD).child(`\u2191${g.ahead}`)))
-      .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(on ? SCREEN : "#ffd3a8").child(`\u2193${g.behind}`)));
+    return h_flex().flex_none().gap(4).items_center().font_family(PX).text_size(12)
+      .when(g.ahead > 0, (el) => el.child(div().flex_none().px(3).rounded(2)
+        .bg(on ? INK + "20" : SCREEN_PANEL).text_color(on ? INK : LED_GREEN).child(`\u2191${g.ahead}`)))
+      .when(g.behind > 0, (el) => el.child(div().flex_none().px(3).rounded(2)
+        .bg(on ? INK + "20" : SCREEN_PANEL).text_color(on ? INK : LED_AMBER).child(`\u2193${g.behind}`)));
   }
 
-  // The project's partner Pokemon, as pokedex-agents saved it (space name -> project key -> Pokemon).
   partner(w) {
-    // Space name -> readable project key -> the save's key for it (a hash) -> its mascot.
     const key = shared("pokedex.projects")?.[w.name] ?? w.name;
     const id = shared("pokedex.partners")?.[shared("pokedex.keys")?.[key] ?? key];
     return Number.isInteger(id) && id >= 1 && id <= 151 ? id : null;
@@ -428,14 +418,9 @@ export default class Spaces extends View {
   row({ w, i, g, tree, at, nth }, t) {
     const on = w.active;
     const pet = tree ? null : this.partner(w);
-    const normAt = at ? at.replace(/\\/g, "/") : "";
-    const normH = home().replace(/\\/g, "/").replace(/\/+$/, "");
-    const folder = normAt
-      ? (normAt.toLowerCase() === normH.toLowerCase() ? "~"
-        : normAt.toLowerCase().startsWith((normH + "/").toLowerCase()) ? "~" + normAt.slice(normH.length) : normAt)
-      : "";
-    const tip = [nth ? `${w.name} #${nth}` : w.name, folder, g ? [g.name, g.branch ?? "detached"].join(" · ") : "",
-      g && (g.ahead || g.behind) ? `↑${g.ahead} ↓${g.behind}` : ""].filter(Boolean).join("\n");
+    const folder = normFolder(at);
+    const tip = [nth ? `${w.name} #${nth}` : w.name, folder, g ? [g.name, g.branch ?? "detached"].join(" \u00b7 ") : "",
+      g && (g.ahead || g.behind) ? `\u2191${g.ahead} \u2193${g.behind}` : ""].filter(Boolean).join("\n");
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
@@ -443,19 +428,20 @@ export default class Spaces extends View {
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
-      .pl(12)
+      .pl(8)
       .pr(6)
       .h(rowHeight({ tree }))
       .flex_none()
       .justify_center()
+      .rounded(4)
       .tooltip(tip)
       .border_l(3)
-      .border_color(on ? TRIM : HOUSING)
+      .border_color(on ? TRIM : SCREEN)
       .when(on, (el) => el.bg(LCD))
-      .when(!on, (el) => el.hover((s) => s.bg(RED)))
+      .when(!on, (el) => el.hover((s) => s.bg(SCREEN_PANEL).border_color(SCREEN_LINE)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
-        div().absolute().left(0).right(0).h(2).bg(LENS)
+        div().absolute().left(0).right(0).h(2).bg(TRIM)
           .when(fromIndex < i, line => line.bottom(0))
           .when(fromIndex > i, line => line.top(0)),
       ))
@@ -485,20 +471,26 @@ export default class Spaces extends View {
       .on_mouse_down("right", () => this.menu(w))
       .child(
         h_flex()
-          .gap(9)
+          .gap(7)
           .items_center()
-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(on ? SCREEN : CREAM)))
-          .when(!tree, el => el.child(div().size(6).flex_none().bg(fill)))
-          // The sprite at 32 px in a 24 px window that crops the art's empty margin; the row keeps its height.
-          .when(Boolean(pet), el => el.child(div().id(`pet-${w.id}`).size(24).flex_none().overflow_hidden().flex().items_center().justify_center()
+          .when(Boolean(tree), el => el.pl(18).child(svg("mods/workspace-chrome/branch.svg").size(12).text_color(on ? INK : CREAM_SOFT)))
+          .when(!tree, el => el.child(div().size(6).rounded(2).flex_none().bg(fill)))
+          .when(Boolean(pet), el => el.child(div().id(`pet-${w.id}`).size(22).flex_none().overflow_hidden()
+            .rounded(3).bg(on ? INK + "14" : SCREEN_PANEL)
+            .flex().items_center().justify_center()
             .tooltip(`Mascot: #${String(pet).padStart(3, "0")}`)
-            .child(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(pet) ? "shiny/" : ""}${pet}.png`).size(32).flex_none())))
-          // The name takes the whole line; only what's short follows it.
-          .child(div().min_w(0).truncate().font_family(PX).text_size(16).line_height("16px")
-            .text_color(on ? SCREEN : CREAM).child(w.name))
-          .when(Boolean(nth), el => el.child(div().flex_none().font_family(PX).text_size(14).line_height("16px")
-            .text_color(on ? SCREEN + "b3" : CREAM + "99").child(`#${nth}`)))
-          .when(w.status === "blocked" || w.status === "done", el => el.child(div().flex_none().font_family(PX).text_size(16).text_color(on ? SCREEN : (w.status === "blocked" ? "#ffd3a8" : LCD)).child(w.status === "blocked" ? "!" : "*")))
+            .child(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(pet) ? "shiny/" : ""}${pet}.png`).size(30).flex_none())))
+          .child(div().min_w(0).truncate().font_family(PX).text_size(15).line_height("15px")
+            .text_color(on ? INK : CREAM).child(w.name))
+          .when(Boolean(nth), el => el.child(div().flex_none().px(3).rounded(2)
+            .bg(on ? INK + "1a" : SCREEN_PANEL)
+            .font_family(PX).text_size(12).line_height("14px")
+            .text_color(on ? INK + "cc" : CREAM_SOFT + "b3").child(`#${nth}`)))
+          .when(w.status === "blocked" || w.status === "done", el => el.child(div().flex_none().px(4).rounded(3)
+            .bg(w.status === "blocked" ? LED_RED : LED_GREEN)
+            .font_family(PX).text_size(12).line_height("14px")
+            .text_color(w.status === "blocked" ? CREAM : INK)
+            .child(w.status === "blocked" ? "!" : "*")))
           .child(div().flex_1())
           .when(Boolean(g), el => el.child(this.gitArrows(g, on))),
       );
@@ -511,13 +503,16 @@ export default class Spaces extends View {
       .w(RAIL_CELL)
       .h(26)
       .rounded(6)
+      .border_1()
+      .border_color(w.active ? TRIM : CHASSIS_DEEP)
       .justify_center()
       .items_center()
+      .cursor_pointer()
       .when(w.active, (el) => el.bg(LCD))
-      .when(!w.active, (el) => el.hover((s) => s.bg(RED)))
+      .when(!w.active, (el) => el.bg(CHASSIS_DARK).hover((s) => s.bg(CHASSIS_DEEP)))
       .on_click(() => run("space.select", { id: w.id }))
-      .child(div().font_family(PX).text_size(16).text_color(w.active ? SCREEN : CREAM).child(String(i + 1)))
-      .child(div().absolute().right(5).text_color(w.active ? SCREEN : (w.status === "blocked" ? "#ffd3a8" : LCD)).child(glyph(w.status))));
+      .child(div().font_family(PX).text_size(15).text_color(w.active ? INK : CREAM).child(String(i + 1)))
+      .child(div().absolute().right(4).text_color(w.active ? INK : (w.status === "blocked" ? LED_AMBER : LCD)).child(glyph(w.status))));
   }
 
   render() {
@@ -535,17 +530,55 @@ export default class Spaces extends View {
       changed = true;
     }
     if (changed) setShared("space.colors", kept);
-    return v_flex().size_full().min_h(0).bg(HOUSING).text_size(13)
-      .child(h_flex().h(36).pl(12).pr(10).items_center().justify_between().bg("#9b293a").border_b(2).border_color("#641b2b").text_color("#f7eed7")
-        .when(collapsed, el => el.pl(0).pr(0).justify_center())
-        .when(!collapsed, el => el.child(h_flex().gap(8).items_center()
-          .child(div().size(14).rounded(7).border_2().border_color(CREAM).bg(LENS).flex_none())
-          .child(div().font_family(PX).text_size(16).line_height("16px").text_color("#f7eed7").child("PROJECTS / SPACES"))))
-        .child(div().id("space-new").size(24).flex_none().flex().items_center().justify_center().font_family(PX).text_size(16)
-          .hover(s => s.text_color(LENS))
+
+    if (collapsed) {
+      return v_flex().size_full().min_h(0).bg(CHASSIS).text_size(13)
+        .child(h_flex().h(30).flex_none().items_center().justify_center().border_b(1).border_color(CHASSIS_DEEP)
+          .child(div().id("space-new").size(22).flex_none().flex().items_center().justify_center().rounded(4)
+            .bg(CHASSIS_DARK).border_1().border_color(CHASSIS_DEEP).font_family(PX).text_size(15).text_color(CREAM)
+            .cursor_pointer().tooltip("New space").hover(s => s.bg(TRIM).text_color(INK))
+            .on_click(() => run("space.new")).child("+")))
+        .child(v_flex().flex_1().min_h(0).pt(6).pb(10).gap(4).overflow_y_scrollbar().mode("always")
+          .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
+          .children(this.grouped(t, true)));
+    }
+
+    // Full Gen 1 Pokedex Ivory-Bezel Screen Housing
+    return v_flex().size_full().min_h(0).bg(CHASSIS).px(10).pt(4).pb(8).gap(6).text_size(13)
+      // Section header strip
+      .child(h_flex().h(24).flex_none().px(2).items_center().justify_between().text_color(CREAM)
+        .child(h_flex().gap(7).items_center()
+          .child(div().size(10).rounded(5).border_1().border_color(CREAM).bg(TRIM).flex_none())
+          .child(div().font_family(PX).text_size(14).line_height("14px").text_color(CREAM).child("PROJECTS / SPACES")))
+        .child(div().id("space-new").size(22).flex_none().flex().items_center().justify_center()
+          .rounded(4).bg(CHASSIS_DARK).border_1().border_color(CHASSIS_DEEP)
+          .font_family(PX).text_size(15).line_height("15px").text_color(CREAM)
+          .cursor_pointer().tooltip("New space")
+          .hover(s => s.bg(CHASSIS_HI).border_color(CREAM))
           .on_click(() => run("space.new")).child("+")))
-      .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always")
-        .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
-        .children(this.grouped(t, collapsed)));
+      // Iconic Gen 1 Titanium-Ivory Screen Bezel (twin top red micro-LEDs, recessed dark glass, bottom red power LED + speaker slots)
+      .child(v_flex().flex_1().min_h(0).rounded(8).rounded_bl(18)
+        .bg(BEZEL).border_1().border_color(CHASSIS_DEEP)
+        .border_t(1.5).border_b(2.5).shadow_md()
+        // Top bezel ridge with twin red indicator dots
+        .child(h_flex().h(14).flex_none().items_center().justify_center().gap(10)
+          .rounded_t(7).bg(BEZEL_HI).border_b(1).border_color(BEZEL_SHADE + "66")
+          .child(div().size(5).rounded(3).bg(LED_RED).border_1().border_color("#7a0e22"))
+          .child(div().size(5).rounded(3).bg(LED_RED).border_1().border_color("#7a0e22")))
+        // Recessed dark phosphor screen well
+        .child(v_flex().flex_1().min_h(0).mx(8).mt(5).rounded(4)
+          .bg(SCREEN).border_2().border_color("#25362e")
+          .child(v_flex().flex_1().min_h(0).px(5).py(3).gap(2).overflow_y_scrollbar().mode("always")
+            .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
+            .children(this.grouped(t, false))))
+        // Bottom bezel chin: classic Gen 1 red power LED on left + 4 speaker grille vents on right
+        .child(h_flex().h(18).flex_none().px(14).items_center().justify_between()
+          .child(h_flex().gap(6).items_center()
+            .child(div().size(9).rounded(5).bg(LED_RED).border_1().border_color("#6d0c1d")
+              .child(div().size(2.5).mt(1.5).ml(1.5).rounded(2).bg("#ff99a8"))))
+          .child(v_flex().gap(2).items_end()
+            .child(div().w(22).h(1.5).rounded(1).bg(KEY))
+            .child(div().w(22).h(1.5).rounded(1).bg(KEY))
+            .child(div().w(22).h(1.5).rounded(1).bg(KEY)))));
   }
 }

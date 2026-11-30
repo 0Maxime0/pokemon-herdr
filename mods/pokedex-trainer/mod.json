@@ -3,7 +3,7 @@
   "title": "Trainer card",
   "overlay": {
     "kind": "dialog",
-    "width": 1060,
-    "height": 640
+    "width": 1080,
+    "height": 680
   }
 }

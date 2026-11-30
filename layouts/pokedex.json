@@ -5,31 +5,31 @@
   "traffic_lights": [12, 16],
   "preview": "layouts/pokedex.svg",
   "toast": "pokedex-toast",
-  "background": "#9b293a",
+  "background": "#b81933",
   "colors": {
-    "canvas": "#17251f",
-    "chrome": "#9b293a",
-    "accent": "#71d5df",
-    "working": "#71d5df",
-    "blocked": "#ffd07a",
-    "done": "#8ee06a",
-    "idle": "#6f8577"
+    "canvas": "#0f1c17",
+    "chrome": "#b81933",
+    "accent": "#2cc8ff",
+    "working": "#2cc8ff",
+    "blocked": "#ffc845",
+    "done": "#4ce68a",
+    "idle": "#6f8a7c"
   },
   "terminal_padding": [14, 12],
-  "divider": { "width": 3, "color": "#641b2b" },
+  "divider": { "width": 4, "color": "#4d0815", "hover": "#e8475f" },
   "children": [
     {
       "id": "sidebar",
       "type": "column",
-      "size": { "px": 300 },
+      "size": { "px": 308 },
       "min": 76,
       "max": 440,
-      "background": "#9b293a",
+      "background": { "gradient": ["#c41e3a", "#9c142b"], "angle": 180 },
       "children": [
         {
           "id": "brand",
           "type": "block",
-          "size": { "px": 124 },
+          "size": { "px": 122 },
           "window_drag": true,
           "content": { "mod": "pokedex-console", "props": { "role": "brand" } }
         },
@@ -40,24 +40,24 @@
             {
               "id": "spaces",
               "type": "block",
-              "size": { "weight": 1.5 },
-              "min": 120,
+              "size": { "weight": 1.05 },
+              "min": 140,
               "content": { "mod": "pokedex-spaces" }
             },
             {
               "id": "agents",
               "type": "block",
-              "size": { "weight": 1 },
-              "min": 160,
+              "size": { "weight": 1.35 },
+              "min": 180,
               "content": { "mod": "pokedex-agents" }
             }
           ],
-          "divider": { "width": 3, "color": "#641b2b" }
+          "divider": { "width": 3, "color": "#5d0b1a", "hover": "#e8475f" }
         },
         {
           "id": "sidebar-footer",
           "type": "block",
-          "size": { "px": 48 },
+          "size": { "px": 50 },
           "content": { "mod": "pokedex-console", "props": { "role": "footer" } }
         }
       ]
@@ -79,9 +79,9 @@
           "type": "row",
           "padding": 10,
           "gap": 10,
-          "background": "#812535",
+          "background": { "gradient": ["#8c1126", "#6d0c1d"], "angle": 165 },
           "floating": [
-            { "id": "alerts", "content": { "mod": "pokedex-alerts" }, "edge": "right", "align": "center", "peek": 40 }
+            { "id": "alerts", "content": { "mod": "pokedex-alerts" }, "edge": "bottom", "align": "end" }
           ],
           "children": [
             {
@@ -89,35 +89,37 @@
               "type": "stack",
               "active": "main",
               "children": [
-            {
-              "id": "focus",
-              "type": "block",
-              "radius": 8,
-              "border": { "width": 2, "color": "#71d5df" },
-              "background": "background",
-              "content": { "agent": "focused" }
-            },
-            {
-              "id": "main",
-              "type": "block",
-              "content": {
-                "tab": "active",
-                "pane": {
-                  "gap": 10,
-                  "radius": 8,
+                {
+                  "id": "focus",
+                  "type": "block",
+                  "radius": 10,
+                  "shadow": "lg",
+                  "border": { "width": 2, "color": "#2cc8ff" },
                   "background": "background",
-                  "border": { "width": 2, "color": "#4c302d" },
-                  "focus": { "width": 2, "color": "#71d5df" },
-                  "header": {
-                    "content": { "mod": "pokedex-pane" },
-                    "height": 34,
-                    "position": "top",
-                    "reveal": "always"
-                  },
-                  "lone": true
+                  "content": { "agent": "focused" }
+                },
+                {
+                  "id": "main",
+                  "type": "block",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "gap": 10,
+                      "radius": 10,
+                      "background": "background",
+                      "border": { "width": 2, "color": "#3d121d" },
+                      "focus": { "width": 2, "color": "#2cc8ff" },
+                      "veil": 0.18,
+                      "header": {
+                        "content": { "mod": "pokedex-pane" },
+                        "height": 36,
+                        "position": "top",
+                        "reveal": "always"
+                      },
+                      "lone": true
+                    }
+                  }
                 }
-              }
-            }
               ]
             },
             {
@@ -144,7 +146,7 @@
         {
           "id": "status",
           "type": "block",
-          "size": { "px": 30 },
+          "size": { "px": 32 },
           "content": { "mod": "pokedex-console", "props": { "role": "status" } }
         }
       ]

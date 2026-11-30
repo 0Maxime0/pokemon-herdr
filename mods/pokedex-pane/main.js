@@ -1,25 +1,29 @@
-// Modified from Herdr's shipped mod (Apache License 2.0, see LICENSE): pixel-art restyle.
-// A pane's header, for layouts that frame their panes:
-//   { "tab": "active", "pane": { "header": { "content": { "mod": "pokedex-pane" } } } }
-// Shows the program's icon (the app's program table), the agent's name or
-// the terminal's title, the folder, and the agent's status; buttons split, zoom and close
-// this pane. Props from the app: { pane, terminal }. Click: focus the pane.
+// Modified from Herdr's shipped mod (Apache License 2.0, see LICENSE): Kanto MK-I telemetry visor header.
+// Shows the program's icon, project mascot, focused LED, program cartridge badge, normalized folder, git branch,
+// live status pill, and hover split/zoom/close buttons.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, agents, shared, props, run, theme, home, hc } from "herdr";
 
-// Pixel look (fonts ship in mods/pokedex-spaces/fonts). Only the header changes:
-// the terminal's own text, font and colors are left alone.
 const PX = "PxPlus IBM VGA 8x16";
-const PXS = "Pixelated MS Sans Serif";
-const HOUSING = "#244438";
-const RAISED = "#355746";
-const TRIM = "#67866c";
-const CREAM = "#d9e8bc";
-const CYAN = "#71d5df";
-const LCD = "#d9e8bc";
-const SCREEN = "#17251f";
+const C = {
+  screenDeep: "#0e1a15",
+  screen: "#14251e",
+  panel: "#1c3329",
+  raised: "#264437",
+  line: "#2b4d3e",
+  lineDim: "#1f372d",
+  lcd: "#d6ecb6",
+  ink: "#173026",
+  cream: "#f8f2e4",
+  muted: "#9bb5a5",
+  cyan: "#2cc8ff",
+  ledRed: "#ff4757",
+  ledAmber: "#ffc845",
+  ledGreen: "#4ce68a",
+  gold: "#f0c75e",
+};
 const BADGE = { working: "BUSY", blocked: "NEEDS YOU", done: "DONE", idle: "IDLE" };
 
 function icon(p, size, color) {
@@ -27,27 +31,30 @@ function icon(p, size, color) {
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
 }
 
-// An agent pane shows its project's partner; a shiny one twinkles with a gold star.
 function partner(pane) {
   const a = agents().find((x) => x.pane === pane);
   if (!a?.space_name) return null;
-  // Space name -> readable project key -> the save's key for it (a hash) -> its mascot.
   const key = (shared("pokedex.projects") ?? {})[a.space_name] ?? a.space_name;
   const id = (shared("pokedex.partners") ?? {})[(shared("pokedex.keys") ?? {})[key] ?? key];
   if (!Number.isInteger(id)) return null;
   const shiny = (shared("pokedex.game")?.shiny ?? []).includes(id);
-  return div().relative().size(20).flex_none()
-    .child(image(`mods/pokedex-agents/pokemon/${shiny ? "shiny/" : ""}${id}.png`).size(20))
-    .when(shiny, (el) => el.child(div().absolute().top(-3).right(-3).text_size(9).font_bold().text_color("#e8c35a")
+  return div().relative().size(22).flex_none().rounded(4).bg(C.panel).border_1().border_color(shiny ? C.gold : C.line)
+    .overflow_hidden().flex().items_center().justify_center()
+    .child(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(id) ? "shiny/" : ""}${id}.png`).size(26).flex_none())
+    .when(shiny, (el) => el.child(div().absolute().top(-2).right(0).text_size(9).font_bold().text_color(C.gold)
       .child("\u2726").loop("opacity", { from: 0.3, to: 1, period: 1400 })));
 }
 
+// Normalize both POSIX `/` and Windows `\` paths against the user's home folder.
 function folder(cwd) {
   if (!cwd) return "";
+  const h = home();
   const normCwd = cwd.replace(/\\/g, "/");
-  const normH = home().replace(/\\/g, "/").replace(/\/+$/, "");
+  const normH = h.replace(/\\/g, "/").replace(/\/+$/, "");
   if (normCwd.toLowerCase() === normH.toLowerCase()) return "~";
-  if (normCwd.toLowerCase().startsWith((normH + "/").toLowerCase())) return "~" + normCwd.slice(normH.length);
+  if (normCwd.toLowerCase().startsWith((normH + "/").toLowerCase())) {
+    return "~" + normCwd.slice(normH.length);
+  }
   return normCwd;
 }
 
@@ -58,42 +65,76 @@ export default class Pane extends View {
     return panes().find((p) => p.pane === props()?.pane);
   }
 
-  button(id, icon, command, args) {
+  button(id, iconName, tip, command, args, danger = false) {
     return div()
       .id(id)
-      .p(3)
+      .size(22)
+      .flex_none()
+      .flex()
+      .items_center()
+      .justify_center()
+      .rounded(4)
       .border_1()
-      .border_color(TRIM)
-      .bg(RAISED)
-      .text_color(CREAM)
-      .hover((s) => s.bg(TRIM).text_color(HOUSING))
+      .border_color(C.line)
+      .bg(C.panel)
+      .text_color(C.cream)
+      .cursor_pointer()
+      .tooltip(tip)
+      .hover((s) => s.bg(danger ? C.ledRed : C.cyan).border_color(danger ? C.ledRed : C.cyan).text_color(danger ? "#ffffff" : C.ink))
       .on_click((_e, cx) => {
         cx.stop_propagation();
         run(command, args);
       })
-      .child(svg(`mods/pokedex-pane/${icon}.svg`).size(14));
+      .child(svg(`mods/pokedex-pane/${iconName}.svg`).size(12));
+  }
+
+  statusPill(st) {
+    const label = BADGE[st] ?? st.toUpperCase();
+    if (st === "working") {
+      return h_flex().flex_none().h(20).px(7).gap(5).items_center().rounded(4)
+        .bg("#0c2b36").border_1().border_color(C.cyan + "aa")
+        .child(svg("mods/workspace-chrome/spinner.svg").size(10).flex_none().text_color(C.cyan).spin(900))
+        .child(div().font_family(PX).text_size(12).line_height("12px").text_color(C.cyan).child(label));
+    }
+    if (st === "blocked") {
+      return h_flex().flex_none().h(20).px(7).gap(5).items_center().rounded(4)
+        .bg("#3d121d").border_1().border_color(C.ledRed)
+        .loop("opacity", { from: 0.65, to: 1, period: 800 })
+        .child(div().size(6).rounded(3).bg(C.ledAmber))
+        .child(div().font_family(PX).text_size(12).line_height("12px").text_color(C.ledAmber).child(label));
+    }
+    if (st === "done") {
+      return h_flex().flex_none().h(20).px(7).gap(4).items_center().rounded(4)
+        .bg("#123322").border_1().border_color(C.ledGreen + "aa")
+        .child(div().text_size(10).text_color(C.ledGreen).child("\u2726"))
+        .child(div().font_family(PX).text_size(12).line_height("12px").text_color(C.ledGreen).child(label));
+    }
+    return h_flex().flex_none().h(20).px(7).gap(4).items_center().rounded(4)
+      .bg(C.panel).border_1().border_color(C.lineDim)
+      .child(div().size(5).rounded(3).border_1().border_color(C.muted))
+      .child(div().font_family(PX).text_size(12).line_height("12px").text_color(C.muted).child(label));
   }
 
   render(cx) {
-    const t = theme();
     const p = this.me();
     if (!p) return div();
     const name = ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
-    const pic = icon(p.program, 14, CYAN);
+    const pic = icon(p.program, 13, p.focused ? C.cyan : C.muted);
     const st = p.status;
     const pane = p.pane;
+    const mascot = partner(pane);
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()
       .px(10)
       .gap(8)
       .items_center()
-      .bg(HOUSING)
-      .border_b(2)
-      .border_color(p.focused ? TRIM : RAISED)
+      .bg(p.focused ? C.screen : C.screenDeep)
+      .border_b(1.5)
+      .border_color(p.focused ? C.line : C.lineDim)
+      .font_family("Geist")
       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
       .on_click((_e, cx) => {
-        // A done agent that already has the keyboard: this click is the look (see pokedex-agents' mark).
         const address = p.terminal;
         if (p.focused && st === "done" && address) cx.spawn(async () => {
           try {
@@ -103,20 +144,29 @@ export default class Pane extends View {
         });
         run("pane.focus", { pane });
       })
+      // Focus jewel LED
+      .child(div().size(7).flex_none().rounded(4).bg(p.focused ? C.cyan : C.line))
+      .when(Boolean(mascot), (el) => el.child(mascot))
       .when(Boolean(pic), (el) => el.child(pic))
-      .children([partner(pane)].filter(Boolean))
-      .child(div().size(6).flex_none().rounded(3).bg(p.focused ? CYAN : TRIM))
-      .child(div().flex_none().truncate().max_w(260).px(4).bg(SCREEN).font_family(PX).text_size(16).line_height("16px")
-        .text_color(LCD).child(name.toUpperCase()))
-      .child(div().flex_1().min_w(0).truncate().font_family(PXS).text_size(11).text_color(CREAM).child(folder(p.cwd)))
-      .when(Boolean(p.branch), el => el.child(div().flex_none().max_w(180).truncate().px(4).h(15).flex().items_center()
-        .bg(RAISED).font_family(PXS).text_size(11).text_color(CYAN).child(`\u2387 ${p.branch}`)))
-      .when(Boolean(st), el => el.child(div().flex_none().px(4).h(15).flex().items_center().border_1().border_color(t[st] ?? LCD).bg(SCREEN)
-        .font_family(PXS).font_weight(700).text_size(11).text_color(t[st] ?? LCD).child(BADGE[st] ?? st.toUpperCase())))
+      // Program cartridge nameplate
+      .child(div().flex_none().truncate().max_w(220).px(6).py(1.5).rounded(4)
+        .bg(p.focused ? C.lcd : C.panel).border_1().border_color(p.focused ? C.lcd : C.line)
+        .font_family(PX).text_size(14).line_height("14px")
+        .text_color(p.focused ? C.ink : C.lcd).child(name.toUpperCase()))
+      // Clean normalized folder path
+      .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(p.focused ? C.cream + "d4" : C.muted).child(folder(p.cwd)))
+      // Git branch telemetry badge
+      .when(Boolean(p.branch), el => el.child(h_flex().flex_none().max_w(180).h(20).px(7).items_center().rounded(4)
+        .bg(C.panel).border_1().border_color(C.line)
+        .child(div().truncate().text_size(11).font_semibold().text_color(C.cyan).child(`\u2387 ${p.branch}`))))
+      // Status telemetry pill
+      .when(Boolean(st), el => el.child(this.statusPill(st)))
+      // Hover controls
       .when(this.hovered, el => el
-        .child(this.button(`ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
-        .child(this.button(`ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
-        .child(this.button(`ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))
-        .child(this.button(`ph-x-${pane}`, "close", "pane.close", { pane })));
+        .child(h_flex().flex_none().gap(4).items_center()
+          .child(this.button(`ph-r-${pane}`, "split-right", "Split right", "pane.split", { direction: "right", pane }))
+          .child(this.button(`ph-d-${pane}`, "split-down", "Split down", "pane.split", { direction: "down", pane }))
+          .child(this.button(`ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", p.zoomed ? "Unzoom pane" : "Zoom pane", "pane.zoom", { pane }))
+          .child(this.button(`ph-x-${pane}`, "close", "Close pane", "pane.close", { pane }, true))));
   }
 }

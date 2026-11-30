@@ -90,7 +90,7 @@ export default class PokedexTrainer extends View {
     // The facts sit beside the trainer level, four across; a narrow window moves them under it.
     return h_flex().flex_none().flex_wrap().p(10).gap_x(24).gap_y(10).items_center().rounded(6).bg(C.panel)
       .child(h_flex().flex_none().gap(12).items_center()
-        .when(Boolean(lead), el => el.child(image(`mods/pokedex-agents/pokemon/${lead.id}.png`).size(64).flex_none()))
+        .when(Boolean(lead), el => el.child(image(`mods/pokedex-agents/pokemon/${g.shiny.includes(lead.id) ? "shiny/" : ""}${lead.id}.png`).size(64).flex_none()))
         .child(v_flex().w(150).flex_none().gap(4)
           .child(div().font_family(PIXEL).text_size(20).text_color(C.cream).child(`TRAINER LV ${tr}`))
           .child(this.bar(Math.min(1, (g.lifetime - lo) / (hi - lo)), 5))
@@ -175,7 +175,7 @@ export default class PokedexTrainer extends View {
     const { into } = progress(m.xp);
     const stones = itemsFor(m.id, g).filter(x => x.have > 0);
     return h_flex().id(`party-${m.id}`).flex_1().min_w(0).h(48).px(6).gap(8).items_center().rounded(5).bg(i === 0 ? C.raised : C.panel)
-      .child(image(`mods/pokedex-agents/pokemon/${m.id}.png`).size(40).flex_none())
+      .child(image(`mods/pokedex-agents/pokemon/${g.shiny.includes(m.id) ? "shiny/" : ""}${m.id}.png`).size(40).flex_none())
       .child(v_flex().flex_1().min_w(0).gap(3)
         .child(h_flex().min_w(0).gap(6).items_center()
           .child(div().min_w(0).truncate().font_semibold().text_size(12).child(nameOf(m.id)))
@@ -244,7 +244,7 @@ export default class PokedexTrainer extends View {
       .child(head("HALL OF FAME", `Champion since ${new Date(v.fame.at).toLocaleDateString()}`))
       .child(h_flex().gap(6).children(v.fame.party.map(m => v_flex().id(`fame-${m.id}`).flex_none().items_center()
         .tooltip(`${nameOf(m.id)} Lv${m.level}${m.shiny ? " (shiny)" : ""}`)
-        .child(image(`mods/pokedex-agents/pokemon/${m.id}.png`).size(40))
+        .child(image(`mods/pokedex-agents/pokemon/${m.shiny ? "shiny/" : ""}${m.id}.png`).size(40))
         .child(div().text_size(10).text_color(m.shiny ? C.gold : C.muted).child(`Lv${m.level}`)))));
   }
 
@@ -340,7 +340,7 @@ export default class PokedexTrainer extends View {
               .when(g.recent.length === 0, el => el.child(div().py(8).text_size(12).text_color(C.muted).child("Nothing caught yet.")))
               .children(g.recent.map(({ id }) => v_flex().id(`recent-${id}`).flex_none().items_center()
                 .tooltip(`#${String(id).padStart(3, "0")} ${nameOf(id)}${g.shiny.includes(id) ? " (shiny)" : ""}`)
-                .child(image(`mods/pokedex-agents/pokemon/${id}.png`).size(36))
+                .child(image(`mods/pokedex-agents/pokemon/${g.shiny.includes(id) ? "shiny/" : ""}${id}.png`).size(36))
                 .child(div().size(4).rounded(2).bg(g.shiny.includes(id) ? C.gold : C.panel))))))));
   }
 }

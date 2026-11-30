@@ -15,4 +15,6 @@ that license to separately licensed font files, Pokemon artwork or trademarks.
 - Pixelated MS Sans Serif Regular/Bold: lou 2017, FontStruct, CC BY-SA 3.0;
   [LICENSE-MSSansSerif.txt](mods/pokedex-spaces/fonts/LICENSE-MSSansSerif.txt).
 - Pokemon sprites were inherited unchanged from the existing personal
-  layout. This package does not grant rights to Pokemon artwork or names.
+  layout. The shiny sprites in `mods/pokedex-agents/pokemon/shiny/` are the
+  PokeAPI sprites repository's `sprites/pokemon/shiny/<id>.png`, unchanged.
+  This package does not grant rights to Pokemon artwork or names.

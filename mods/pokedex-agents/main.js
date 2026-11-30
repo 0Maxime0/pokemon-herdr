@@ -114,7 +114,7 @@ function projectPet(name) {
 // A shiny partner wears a twinkling gold star in its corner.
 function projectIcon(name, size) {
   const id = POKEMON[projectPet(name)];
-  const sprite = image(`mods/pokedex-agents/pokemon/${id}.png`).w(size).h(size).flex_none();
+  const sprite = image(`mods/pokedex-agents/pokemon/${game().shiny.includes(id) ? "shiny/" : ""}${id}.png`).w(size).h(size).flex_none();
   if (!game().shiny.includes(id)) return sprite;
   return div().relative().w(size).h(size).flex_none().child(sprite)
     .child(div().absolute().top(0).right(0).text_size(Math.max(9, Math.round(size / 4))).font_bold().text_color("#e8c35a")

@@ -160,7 +160,7 @@ export default class PokedexCollection extends View {
         .child(div().text_size(9).text_color(C.muted).child(`#${String(p.id).padStart(3, "0")}`))
         .when(Boolean(tag), el => el.child(div().text_size(9).font_bold().text_color(C.gold).child(tag)))
         .when(!tag && gold, el => el.child(div().text_size(10).text_color(C.gold).child("\u2726"))))
-      .child(image(`mods/pokedex-agents/pokemon/${p.id}.png`).size(44).flex_none().when(!selected, el => el.opacity(0.18)))
+      .child(image(`mods/pokedex-agents/pokemon/${gold ? "shiny/" : ""}${p.id}.png`).size(44).flex_none().when(!selected, el => el.opacity(0.18)))
       .child(div().max_w_full().truncate().text_size(11).text_color(selected ? C.cream : C.muted)
         .when(selected, el => el.font_semibold()).child(p.name));
   }

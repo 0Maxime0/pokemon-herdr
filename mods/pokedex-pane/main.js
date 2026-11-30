@@ -37,7 +37,7 @@ function partner(pane) {
   if (!Number.isInteger(id)) return null;
   const shiny = (shared("pokedex.game")?.shiny ?? []).includes(id);
   return div().relative().size(20).flex_none()
-    .child(image(`mods/pokedex-agents/pokemon/${id}.png`).size(20))
+    .child(image(`mods/pokedex-agents/pokemon/${shiny ? "shiny/" : ""}${id}.png`).size(20))
     .when(shiny, (el) => el.child(div().absolute().top(-3).right(-3).text_size(9).font_bold().text_color("#e8c35a")
       .child("\u2726").loop("opacity", { from: 0.3, to: 1, period: 1400 })));
 }

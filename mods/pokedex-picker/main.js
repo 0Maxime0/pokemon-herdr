@@ -218,7 +218,7 @@ export default class Picker extends View {
           // 24 px in the square's 18 px box, cropping the art's margin, so the row keeps the height the list lays out.
           .child(partnerOf(r.w)
             ? div().size(18).flex_none().overflow_hidden().flex().items_center().justify_center()
-              .child(image(`mods/pokedex-agents/pokemon/${partnerOf(r.w)}.png`).size(24).flex_none())
+              .child(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(partnerOf(r.w)) ? "shiny/" : ""}${partnerOf(r.w)}.png`).size(24).flex_none())
             : h_flex().size(18).rounded(5).bg(spaceColor(t, r.w)).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child([...r.w.name][0]?.toUpperCase() ?? "?"))
           .child(r.w.name);
       }
@@ -296,7 +296,7 @@ export default class Picker extends View {
         // The space's partner Pokemon (28 px art in a 22 px box that crops its margin), else its letter square.
         .child(partnerOf(r.w)
           ? div().size(22).flex_none().overflow_hidden().flex().items_center().justify_center()
-            .child(image(`mods/pokedex-agents/pokemon/${partnerOf(r.w)}.png`).size(28).flex_none())
+            .child(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(partnerOf(r.w)) ? "shiny/" : ""}${partnerOf(r.w)}.png`).size(28).flex_none())
           : h_flex().size(18).mx(2).flex_none().rounded(5).bg(spaceColor(t, r.w)).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child([...r.w.name][0]?.toUpperCase() ?? "?"))
         .child(div().flex_none().max_w(220).truncate().font_semibold().text_color(t.foreground).child(r.w.name))
         .child(div().flex_1().min_w(0).truncate().text_color(here ? t.foreground : t.muted).when(here, (d) => d.font_semibold()).child(r.ctx.name))

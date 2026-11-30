@@ -31,7 +31,7 @@ const rowHeight = ({ tree }) => (tree ? 26 : 28);
 const RAIL_CELL = 32;
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
 const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
-const base = (path) => path.replace(/\/+$/, "").split("/").pop();
+const base = (path) => path.replace(/[/\\]+$/, "").split(/[/\\]/).pop();
 // Changes made outside Herdr (an editor's save, a commit in another app): looked
 // for this often, in repos the list shows, while the window is in front.
 const FALLBACK = 60000;
@@ -130,7 +130,7 @@ export default class Spaces extends View {
       if (ready && this.ready[m.name] === false) for (const k of keys) if (JSON.parse(k)[0] === m.name) due.add(k);
       this.ready[m.name] = ready;
     }
-    if (window().active) {
+    if (window()?.active) {
       for (const k of keys) {
         const asks = this.git[k] || this.unsure.has(k);
         if (asks && !this.folded.has(JSON.parse(k)[0]) && now - (this.checked[k] ?? 0) > FALLBACK) due.add(k);
@@ -428,8 +428,12 @@ export default class Spaces extends View {
   row({ w, i, g, tree, at, nth }, t) {
     const on = w.active;
     const pet = tree ? null : this.partner(w);
-    const h = home();
-    const folder = at ? (at === h || at.startsWith(h + "/") ? "~" + at.slice(h.length) : at) : "";
+    const normAt = at ? at.replace(/\\/g, "/") : "";
+    const normH = home().replace(/\\/g, "/").replace(/\/+$/, "");
+    const folder = normAt
+      ? (normAt.toLowerCase() === normH.toLowerCase() ? "~"
+        : normAt.toLowerCase().startsWith((normH + "/").toLowerCase()) ? "~" + normAt.slice(normH.length) : normAt)
+      : "";
     const tip = [nth ? `${w.name} #${nth}` : w.name, folder, g ? [g.name, g.branch ?? "detached"].join(" · ") : "",
       g && (g.ahead || g.behind) ? `↑${g.ahead} ↓${g.behind}` : ""].filter(Boolean).join("\n");
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);

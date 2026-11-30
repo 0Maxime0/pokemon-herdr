@@ -34,7 +34,7 @@ export default class PokedexEncounter extends View {
   }
 
   queue() {
-    return game().wild.filter((e) => Date.now() - e.at <= ENCOUNTER_MS);
+    return game().wild.filter((e) => e.staying || Date.now() - e.at <= ENCOUNTER_MS);
   }
 
   button(id, label, onClick, primary, disabled = false) {

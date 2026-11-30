@@ -93,7 +93,7 @@ export default class PokedexAlerts extends View {
     const lead = div().w(28).flex_none().flex().justify_center().pt(4).child(dot);
     return h_flex().id(`al-${a.address}`).w(280).px(6).py(8).gap(6).items_start()
       .border_b(1).border_color(C.raised)
-      .children(right ? [lead, body] : [body, lead]);
+      .children(right ? [body, lead] : [lead, body]);
   }
 
   render() {
@@ -102,13 +102,12 @@ export default class PokedexAlerts extends View {
     const right = (placement()?.edge ?? "right") === "right";
     if (!list.length) return div().id("pokedex-alerts").w(28).h(26).flex().items_center().justify_center()
       .tooltip("No agent needs you").child(div().size(8).rounded(4).bg(t.idle));
-    return v_flex().id("pokedex-alerts").max_h(520).overflow_y_scrollbar().font_family("Geist")
-      .child(h_flex().px(6).h(26).gap(6).items_center().bg(C.screen)
-        .children([
-          div().w(28).flex_none().flex().justify_center()
-            .child(div().font_family(PIXEL).text_size(14).text_color(t.blocked).child(`${list.length}`)),
-          div().flex_1().font_family(PIXEL).text_size(13).text_color(C.cream).child("NEEDS YOU"),
-        ][right ? "slice" : "reverse"]()))
+    const headCount = div().w(28).flex_none().flex().justify_center()
+      .child(div().font_family(PIXEL).text_size(14).text_color(t.blocked).child(`${list.length}`));
+    const headTitle = div().flex_1().font_family(PIXEL).text_size(13).text_color(C.cream).child("NEEDS YOU");
+    return v_flex().id("pokedex-alerts").w(280).max_h(520).overflow_y_scrollbar().font_family("Geist")
+      .child(h_flex().w(280).px(6).h(26).gap(6).items_center().bg(C.screen)
+        .children(right ? [headTitle, headCount] : [headCount, headTitle]))
       .children(list.map(a => this.row(a, t, right)));
   }
 }

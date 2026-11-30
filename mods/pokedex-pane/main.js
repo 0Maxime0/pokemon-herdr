@@ -44,8 +44,11 @@ function partner(pane) {
 
 function folder(cwd) {
   if (!cwd) return "";
-  const h = home();
-  return cwd === h ? "~" : cwd.startsWith(h + "/") ? "~" + cwd.slice(h.length) : cwd;
+  const normCwd = cwd.replace(/\\/g, "/");
+  const normH = home().replace(/\\/g, "/").replace(/\/+$/, "");
+  if (normCwd.toLowerCase() === normH.toLowerCase()) return "~";
+  if (normCwd.toLowerCase().startsWith((normH + "/").toLowerCase())) return "~" + normCwd.slice(normH.length);
+  return normCwd;
 }
 
 export default class Pane extends View {

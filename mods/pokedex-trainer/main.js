@@ -330,7 +330,7 @@ export default class PokedexTrainer extends View {
             .when(party.length > 0, el => el
               .child(this.section(`PARTY \u00b7 ${party.length}/${PARTY_MAX}`, this.link("trainer-party-edit", "Change party",
                 "Add catches to your party or take them out",
-                () => openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 820, height: 680, props: { party: true } }))))
+                () => openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 1100, height: 900, props: { party: true } }))))
               .child(v_flex().flex_none().gap(6).children(this.partyRows(party, g))))
             .child(this.section("BADGES"))
             .child(h_flex().flex_none().px(6).py(8).rounded(6).bg(C.panel).children(BADGES.map(b => this.badge(b, g.badges.includes(b.id)))))

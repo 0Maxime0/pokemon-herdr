@@ -144,11 +144,11 @@ function petScene(a) {
     .tooltip(`No. ${dexNumber(a.space_name)} \u00b7 Click to choose this project's mascot from your catches; right-click to open the collection`)
     .on_click((_e, cx) => {
       cx.stop_propagation();
-      openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 700, height: 560, props: { project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] } });
+      openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 960, height: 780, props: { project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] } });
     })
     .on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation();
-      openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 820, height: 680, props: { pokemon: POKEMON[projectPet(a.space_name)] } });
+      openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 1100, height: 900, props: { pokemon: POKEMON[projectPet(a.space_name)] } });
     })
     .child(pet)
     .when(Boolean(mark), el => el.child(div().absolute().top(1).right(4).text_size(12).font_bold().text_color(a.status === "blocked" ? HOUSING : SCREEN).child(mark)));
@@ -487,7 +487,7 @@ export default class Agents extends View {
       .text_color(compact ? CREAM : SCREEN).text_size(12).cursor_pointer()
       .tooltip(`Caught ${count} / 151 \u00b7 Open Kanto Pokedex`)
       .hover(el => el.bg(compact ? EDGE : "#c8dca6"))
-      .on_click(() => openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 820, height: 680 }))
+      .on_click(() => openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 1100, height: 900 }))
       .when(compact, el => el.child(div().font_family(PX).text_size(14).child("151")))
       .when(!compact, el => el
         .child(div().font_family(PX).text_size(16).child("KANTO DEX"))
@@ -760,7 +760,7 @@ export default class Agents extends View {
       .on_click((_e, cx) => this.go(a, cx))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 700, height: 560, props: { project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] } });
+        openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 960, height: 780, props: { project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] } });
       })
       .child(projectIcon(a.space_name, 44));
     const miniGrid = (members) => {
@@ -815,7 +815,7 @@ export default class Agents extends View {
         .on_click((_e, cx) => this.go(a, cx))
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation();
-          openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 700, height: 560, props: { project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] } });
+          openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 960, height: 780, props: { project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] } });
         })
         // The sprite takes the top of the tile, its row and the status line's: drawn at 80 px in a 63 px
         // window that crops the art's empty margin. The tile keeps its size.

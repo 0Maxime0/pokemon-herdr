@@ -14,7 +14,7 @@ const C = {
   screen: "#17251f", panel: "#1f3529", raised: "#2a4637", lcd: "#d9e8bc", ink: "#244438",
   cream: "#f7eed7", cyan: "#71d5df", muted: "#9fb3a4", gold: "#e8c35a", housing: "#9b293a",
 };
-const CELL_W = 92, CELL_H = 92;
+const CELL_W = 112, CELL_H = 112;
 const PIXEL = "PxPlus IBM VGA 8x16";
 const isGen1 = id => Number.isInteger(id) && id >= 1 && id <= 151;
 
@@ -160,7 +160,9 @@ export default class PokedexCollection extends View {
         .child(div().text_size(9).text_color(C.muted).child(`#${String(p.id).padStart(3, "0")}`))
         .when(Boolean(tag), el => el.child(div().text_size(9).font_bold().text_color(C.gold).child(tag)))
         .when(!tag && gold, el => el.child(div().text_size(10).text_color(C.gold).child("\u2726"))))
-      .child(image(`mods/pokedex-agents/pokemon/${gold ? "shiny/" : ""}${p.id}.png`).size(44).flex_none().when(!selected, el => el.opacity(0.18)))
+      // The 96 px art at 88 px in a 72 px window that crops its empty margin.
+      .child(div().size(72).flex_none().overflow_hidden().flex().items_center().justify_center()
+        .child(image(`mods/pokedex-agents/pokemon/${gold ? "shiny/" : ""}${p.id}.png`).size(88).flex_none().when(!selected, el => el.opacity(0.18))))
       .child(div().max_w_full().truncate().text_size(11).text_color(selected ? C.cream : C.muted)
         .when(selected, el => el.font_semibold()).child(p.name));
   }

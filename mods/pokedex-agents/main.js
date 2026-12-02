@@ -14,6 +14,9 @@ const HOUSING = "#9c142b";
 const HOUSING_DARK = "#7a0e22";
 const EDGE = "#4d0815";
 const HOUSING_HI = "#e8475f";
+const KEY = "#252a30";
+const KEY_HOVER = "#333a43";
+const KEY_EDGE = "#14171b";
 const LCD = "#d6ecb6";
 const LCD_HI = "#e9f7d4";
 const LCD_STRIP = "#c0da9b";
@@ -57,6 +60,20 @@ function find(node, id) {
 
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
+function activeScreen() {
+  const root = layout();
+  return find(root?.root ?? root, "screen")?.active ?? "work-body";
+}
+
+function showWorkspaceScreen() {
+  if (activeScreen() !== "work-body") run("layout.select", { stack: "screen", child: "work-body" });
+}
+
+function openCollection(req = {}) {
+  setShared("pokedex.collection.req", { seq: Date.now(), returnTo: "work-body", ...req });
+  run("layout.select", { stack: "screen", child: "collection-screen" });
+}
+
 function toggleSidebar() {
   const width = find(layout(), "sidebar")?.size?.px;
   if (!narrow()) setShared("sidebar.width", width);
@@ -97,7 +114,7 @@ const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 const SECTION_DOT = { blocked: LED_RED, done: LED_GREEN, working: CYAN, idle: CREAM_SOFT };
 const IDLE = "sec-1";
-const IDLE_FEW = 6;
+const IDLE_FEW = 12;
 
 function duration(ms) {
   const m = Math.floor(ms / 60000);
@@ -149,11 +166,11 @@ function petScene(a) {
     .tooltip(`No. ${dexNumber(a.space_name)} \u00b7 Click to choose this project's mascot from your catches; right-click to open the collection`)
     .on_click((_e, cx) => {
       cx.stop_propagation();
-      openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 1040, height: 680, props: { project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] } });
+      openCollection({ mode: "mascot", project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] });
     })
     .on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation();
-      openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 1040, height: 680, props: { pokemon: POKEMON[projectPet(a.space_name)] } });
+      openCollection({ mode: "inspect", pokemon: POKEMON[projectPet(a.space_name)] });
     })
     .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(38).opacity(0.65))
     .child(pet)
@@ -164,6 +181,7 @@ function petScene(a) {
 export default class Agents extends View {
   init(_props, cx) {
     if (props()?.sortMenu) return;
+    this.width = 308;
     this.keepMirror(cx);
     this.folded = new Set();
     this.idleFlip = false;
@@ -259,6 +277,7 @@ export default class Agents extends View {
   }
 
   go(a, cx) {
+    showWorkspaceScreen();
     if (a.focused && a.status === "done") {
       this.mark(cx, a.address, true);
       delete this.held[a.address];
@@ -451,33 +470,58 @@ export default class Agents extends View {
   }
 
   // Sleek obsidian-emerald Kanto Dex cartridge bar with Pokeball icon & live progress meter
-  collectionButton(compact) {
+  collectionButton(w, tier) {
     const count = (shared("pokedex.caught") ?? []).length;
     const pct = Math.max(count > 0 ? 4 : 0, Math.round((count / 151) * 100));
-    if (compact) {
-      return h_flex().id("pokedex-collection-open").flex_none().h(24).px(5).gap(3).items_center().justify_center()
-        .rounded(4).bg(SCREEN_DEEP).border_1().border_color(EDGE).cursor_pointer()
-        .tooltip(`Caught ${count} / 151 \u00b7 Open Kanto Pokedex`)
+    const active = activeScreen() === "collection-screen";
+    const toggleCollection = () => {
+      if (active && (shared("pokedex.collection.req")?.mode ?? "browse") === "browse") showWorkspaceScreen();
+      else openCollection({ mode: "browse" });
+    };
+    if (tier === "spine") {
+      return h_flex().id("pokedex-collection-open").flex_1().min_w(0).h(22).px(5).gap(4).items_center().justify_center()
+        .rounded(5).bg(active ? SCREEN_PANEL : SCREEN_DEEP).border_1().border_color(active ? CYAN : EDGE).cursor_pointer()
+        .tooltip(`Caught ${count} / 151 \u00b7 ${active ? "Return to terminals" : "Open Kanto Pokedex"}`)
         .hover(el => el.border_color(CYAN))
-        .on_click(() => openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 1040, height: 680 }))
+        .on_click(toggleCollection)
         .child(image(`${ART}/pokeball.svg`).size(12).flex_none())
-        .child(div().font_family(PX).text_size(12).text_color(CREAM).child(String(count)));
+        .child(div().font_family(PX).text_size(11.5).line_height("12px").text_color(CREAM).child(String(count)));
     }
-    return h_flex().id("pokedex-collection-open").flex_none()
-      .h(34).px(10).gap(8).items_center()
-      .rounded(6).bg(SCREEN_DEEP).border_1().border_color(EDGE)
+    if (tier === "slim") {
+      return h_flex().id("pokedex-collection-open").flex_none()
+        .h(30).px(8).gap(6).items_center()
+        .rounded(5).bg(active ? SCREEN_PANEL : SCREEN_DEEP).border_1().border_color(active ? CYAN : EDGE)
+        .border_b(1.5).shadow_xs().cursor_pointer()
+        .tooltip(`Caught ${count} / 151 (${Math.round((count / 151) * 100)}%) \u00b7 ${active ? "Return to terminals" : "Open Kanto Pokedex"}`)
+        .hover(el => el.bg(SCREEN_PANEL).border_color(CYAN))
+        .on_click(toggleCollection)
+        .child(image(`${ART}/pokeball.svg`).size(15).flex_none())
+        .child(v_flex().flex_1().min_w(0).gap(2)
+          .child(h_flex().items_center().justify_between().gap(4)
+            .child(div().truncate().font_family(PX).text_size(12).line_height("12px").text_color(CREAM).child(w >= 165 ? "KANTO DEX" : "DEX"))
+            .child(div().flex_none().font_family(PX).text_size(10.5).line_height("11px").text_color(LCD).child(`${count}/151`)))
+          .child(div().h(3.5).w_full().rounded(2).bg("#1e342a").overflow_hidden()
+            .child(div().h_full().rounded(2).bg(count === 151 ? GOLD : CYAN).w(`${pct}%`))));
+    }
+    return v_flex().id("pokedex-collection-open").flex_none()
+      .h(36).overflow_hidden()
+      .rounded(5).bg(active ? SCREEN_PANEL : SCREEN_DEEP).border_1().border_color(active ? CYAN : EDGE)
       .border_b(2).shadow_sm().cursor_pointer()
-      .tooltip(`Caught ${count} / 151 \u00b7 Open Kanto Pokedex`)
+      .tooltip(`Caught ${count} / 151 (${Math.round((count / 151) * 100)}%) \u00b7 ${active ? "Return to terminals" : "Open Kanto Pokedex"}`)
       .hover(el => el.bg(SCREEN_PANEL).border_color(CYAN))
-      .on_click(() => openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 1040, height: 680 }))
-      .child(image(`${ART}/pokeball.svg`).size(18).flex_none())
-      .child(v_flex().flex_1().min_w(0).gap(2)
-        .child(h_flex().items_center().justify_between()
-          .child(div().font_family(PX).text_size(14).line_height("14px").text_color(CREAM).child("KANTO DEX"))
-          .child(div().font_family(PX).text_size(12).line_height("12px").text_color(LCD).child(`${count} / 151`)))
-        .child(div().h(3.5).w_full().rounded(2).bg("#1e342a").overflow_hidden()
-          .child(div().h_full().rounded(2).bg(count === 151 ? GOLD : CYAN).w(`${pct}%`))))
-      .child(svg("mods/workspace-chrome/chevron-right.svg").size(12).flex_none().text_color(CYAN));
+      .on_click(toggleCollection)
+      .child(div().h(1.5).w_full().flex_none().bg(active ? CYAN : SCREEN_LINE).opacity(active ? 1 : 0.65))
+      .child(h_flex().flex_1().px(10).gap(8).items_center()
+        .child(image(`${ART}/pokeball.svg`).size(18).flex_none())
+        .child(v_flex().flex_1().min_w(0).gap(2.5)
+          .child(h_flex().items_center().justify_between()
+            .child(h_flex().gap(5).items_center()
+              .when(active, el => el.child(div().size(5).rounded(3).bg(CYAN).flex_none()))
+              .child(div().font_family(PX).text_size(14).line_height("14px").text_color(CREAM).child("KANTO DEX")))
+            .child(div().font_family(PX).text_size(12).line_height("12px").text_color(LCD).child(`${count} / 151`)))
+          .child(div().h(4).w_full().rounded(2).bg("#1e342a").overflow_hidden()
+            .child(div().h_full().rounded(2).bg(count === 151 ? GOLD : CYAN).w(`${pct}%`))))
+        .child(svg("mods/workspace-chrome/chevron-right.svg").size(12).flex_none().text_color(CYAN)));
   }
 
   tree(all, addr, lead = []) {
@@ -520,7 +564,7 @@ export default class Agents extends View {
         .text_size(11.5)
         .cursor_pointer()
         .hover((el) => el.bg(LCD_HI).border_color(on ? CYAN : SCREEN))
-        .on_click(() => (this.listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : this.peek(k.address)))
+        .on_click(() => { showWorkspaceScreen(); this.listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : this.peek(k.address); })
         .child(projectIcon(project, 14))
         .child(div().flex_1().min_w(0).truncate().text_color(on ? SCREEN : INK.soft).when(on, el => el.font_semibold()).child(k.name || k.template || k.program?.name || k.address))
         .child(this.status({ status: st }, compact)));
@@ -557,7 +601,13 @@ export default class Agents extends View {
   render(cx) {
     const t = theme();
     if (props()?.sortMenu) return this.sortMenu(t);
-    const collapsed = narrow();
+    const rootLayout = layout();
+    const sidebarPx = find(rootLayout?.root ?? rootLayout, "sidebar")?.size?.px;
+    const w = Number.isFinite(sidebarPx) ? sidebarPx : ((this.width ?? 308) / (Number(settings().zoom) || 1));
+    const tier = w < 115 ? "spine" : w < 220 ? "slim" : "full";
+    const isSpine = tier === "spine";
+    const isSlim = tier === "slim";
+    const collapsed = w < 160;
     const sort = sortOf();
     let list = agents();
     this.listed = new Map(list.map((a) => [a.address, a.status]));
@@ -634,24 +684,6 @@ export default class Agents extends View {
       const more = detail.get(a.address);
       const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
       const on = a.focused;
-      if (collapsed) {
-        return h_flex().flex_none().justify_center().child(h_flex()
-          .id(`ag-${a.address}`)
-          .w(34)
-          .h(26)
-          .rounded(6)
-          .border_1()
-          .border_color(on ? CYAN : EDGE)
-          .gap(3)
-          .items_center()
-          .justify_center()
-          .cursor_pointer()
-          .when(on, (el) => el.bg(LCD))
-          .when(!on, (el) => el.bg(HOUSING_DARK).hover((s) => s.bg(EDGE)))
-          .on_click((_e, cx) => this.go(a, cx))
-          .child(div().font_family(PX).text_size(15).line_height("15px").text_color(on ? SCREEN : CREAM).child(String(i + 1)))
-          .child(this.housingMark(a.status, on)));
-      }
       const when = this.since(a);
       const isPinned = a.pinned;
       const pin = div()
@@ -721,14 +753,11 @@ export default class Agents extends View {
         subs.length ? `${subs.length} sub-agent${subs.length > 1 ? "s" : ""}` : null].filter(Boolean).join(" \u00b7 ");
     };
 
-    const MINI = 38;
-    const mini = (a) => div()
+    const MINI = 44;
+    const mini = (a) => v_flex()
       .id(`ag-${a.address}`)
       .size(MINI)
       .flex_none()
-      .flex()
-      .items_center()
-      .justify_center()
       .overflow_hidden()
       .bg(LCD)
       .border(1.5)
@@ -738,13 +767,16 @@ export default class Agents extends View {
       .shadow_xs()
       .cursor_pointer()
       .tooltip(tipOf(a))
-      .hover((s) => s.bg(LCD_HI).border_color(a.focused ? CYAN : SCREEN))
+      .hover((s) => s.bg(LCD_HI).border_color(a.focused ? CYAN : CREAM))
       .on_click((_e, cx) => this.go(a, cx))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 1040, height: 680, props: { project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] } });
+        openCollection({ mode: "mascot", project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] });
       })
-      .child(projectIcon(a.space_name, 44));
+      .child(div().h(2).w_full().flex_none().bg(a.focused ? CYAN : LCD_HI))
+      .child(div().relative().flex_1().w_full().flex().items_center().justify_center().overflow_hidden()
+        .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(32).opacity(0.8))
+        .child(projectIcon(a.space_name, 42)));
     const miniGrid = (members) => {
       const per = Math.max(1, Math.floor((inner + 6) / (MINI + 6)));
       const out = [];
@@ -771,8 +803,8 @@ export default class Agents extends View {
 
       return v_flex()
         .id(`ag-${a.address}`)
-        .w(tileWidth)
-        .flex_none()
+        .flex_1()
+        .min_w(0)
         .relative()
         .overflow_hidden()
         .bg(LCD)
@@ -792,7 +824,7 @@ export default class Agents extends View {
         .on_click((_e, cx) => this.go(a, cx))
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation();
-          openOverlay({ mod: "pokedex-collection", kind: "dialog", width: 1040, height: 680, props: { project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] } });
+          openCollection({ mode: "mascot", project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] });
         })
         // Top optical accent edge (cyan laser bar when focused, crimson when blocked, soft specular highlight otherwise)
         .child(div().h(2.5).w_full().flex_none().bg(on ? CYAN : a.status === "blocked" ? LED_RED : LCD_HI))
@@ -819,13 +851,62 @@ export default class Agents extends View {
           .child(this.status(a, true)));
     };
 
-    const inner = (this.width ?? 308) / (Number(settings().zoom) || 1) - 24;
-    const cols = Math.max(1, Math.floor((inner + 6) / (TILE + 6)));
-    const tileWidth = Math.floor((inner - 6 * (cols - 1)) / cols);
+    // Tactile 48x48 sage-LCD Pokemon cartridge for spine tier (< 115px)
+    const spineTile = (a) => {
+      const on = a.focused;
+      return h_flex().flex_none().justify_center()
+        .child(div().id(`ag-${a.address}`).relative().size(48).flex_none().overflow_hidden()
+          .bg(LCD).border(1.5).border_color(on ? CYAN : a.status === "blocked" ? LED_RED : EDGE).border_b(2)
+          .rounded(6).shadow_sm().cursor_pointer().tooltip(tipOf(a))
+          .hover(s => s.bg(LCD_HI).border_color(on ? CYAN : CREAM))
+          .on_click((_e, cx) => this.go(a, cx))
+          .on_mouse_down("right", (_e, cx) => {
+            cx.stop_propagation();
+            openCollection({ mode: "mascot", project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] });
+          })
+          .flex().items_center().justify_center()
+          .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(34).opacity(0.9))
+          .child(div().relative().flex_none().child(projectIcon(a.space_name, 46))
+            .when(a.status === "working", el => el.loop("top", { from: 0, to: -2.5, period: 1000 }))
+            .when(a.status === "blocked", el => el.loop("opacity", { from: 0.55, to: 1, period: 800 })))
+          .child(div().absolute().top(2).right(2).child(this.status(a, true))));
+    };
+
+    // Compact 2-column sage-LCD Pokemon monitor tile for slim tier (115px - 219px)
+    const slimTile = (a) => {
+      const on = a.focused;
+      return v_flex().id(`ag-${a.address}`).flex_1().min_w(0).relative().overflow_hidden()
+        .bg(LCD).border(1.5).border_color(on ? CYAN : a.status === "blocked" ? LED_RED : EDGE).border_b(2)
+        .rounded(5).shadow_xs().cursor_pointer().tooltip(tipOf(a))
+        .hover(s => s.bg(LCD_HI).border_color(on ? CYAN : CREAM))
+        .on_click((_e, cx) => this.go(a, cx))
+        .on_mouse_down("right", (_e, cx) => {
+          cx.stop_propagation();
+          openCollection({ mode: "mascot", project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] });
+        })
+        .child(div().h(2).w_full().flex_none().bg(on ? CYAN : a.status === "blocked" ? LED_RED : LCD_HI))
+        .child(div().relative().w_full().h(40).flex_none().overflow_hidden().flex().items_center().justify_center()
+          .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(32).opacity(0.9))
+          .child(div().relative().flex_none().child(projectIcon(a.space_name, 48))
+            .when(a.status === "working", el => el.loop("top", { from: 0, to: -2.5, period: 1000 }))
+            .when(a.status === "blocked", el => el.loop("opacity", { from: 0.55, to: 1, period: 800 }))))
+        .child(h_flex().w_full().h(15).px(3).justify_center().items_center()
+          .bg(on ? SCREEN : LCD_STRIP).border_t(1).border_color(on ? SCREEN : SCREEN + "2a")
+          .child(div().min_w(0).truncate().font_family(PX).text_size(10.5).line_height("11px")
+            .text_color(on ? LCD : SCREEN).child(a.space_name || label(a))))
+        .child(div().absolute().top(4).right(3).child(this.status(a, true)));
+    };
+
+    const inner = w - 20;
+    const cols = isSlim ? (w >= 125 ? 2 : 1) : Math.max(1, Math.floor((inner + 6) / (TILE + 6)));
     const grid = (members) => {
       const out = [];
+      const drawTile = isSlim ? slimTile : tile;
       for (let i = 0; i < members.length; i += cols) {
-        out.push(h_flex().flex_none().gap(6).children(members.slice(i, i + cols).map(tile)));
+        const slice = members.slice(i, i + cols);
+        out.push(h_flex().flex_none().gap(isSlim ? 5 : 6)
+          .children(slice.map(drawTile))
+          .children(Array.from({ length: cols - slice.length }, () => div().flex_1().min_w(0))));
       }
       return out;
     };
@@ -877,10 +958,12 @@ export default class Agents extends View {
           .when(!byPriority && top && top !== "idle", (el) => el.child(this.housingMark(top)))
           .child(svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none()));
     };
-    const rows = collapsed
-      ? list.flatMap(withKids)
-      : groups.flatMap((g) => [header(g), ...(g.id === IDLE && idleMini ? miniGrid(g.members)
-        : this.folded.has(g.id) ? [] : viewOf() === "tiles" ? grid(g.members) : g.members.flatMap(withKids))]);
+    const rows = isSpine
+      ? list.map(spineTile)
+      : isSlim && w < 155
+        ? grid(list)
+        : groups.flatMap((g) => [header(g), ...(!isSlim && g.id === IDLE && idleMini ? miniGrid(g.members)
+          : this.folded.has(g.id) ? [] : (isSlim || viewOf() === "tiles") ? grid(g.members) : g.members.flatMap(withKids))]);
 
     return v_flex()
       .id("ag-root")
@@ -894,21 +977,18 @@ export default class Agents extends View {
       .text_size(13)
       .child(
         h_flex()
-          .h(32)
-          .pl(12)
-          .pr(10)
+          .h(28)
+          .px(isSpine ? 6 : 10)
           .flex_none()
           .items_center()
           .justify_between()
-          .bg(HOUSING)
-          .border_b(1.5)
-          .border_color(EDGE)
           .text_color(CREAM)
-          .gap(6)
-          .when(collapsed, (el) => el.pl(0).pr(0).justify_center())
-          .when(!collapsed, (el) => el.child(h_flex().gap(7).items_center()
-            .child(div().size(10).rounded(5).border_1().border_color(CREAM).bg(CYAN).flex_none())
-            .child(div().font_family(PX).text_size(14).line_height("14px").child("POK\u00c9MON / AGENTS"))))
+          .gap(isSpine ? 4 : 6)
+          .when(!isSpine, (el) => el.child(h_flex().min_w(0).gap(6).items_center()
+            .child(div().size(10).rounded(5).bg(EDGE).p(2).flex_none()
+              .child(div().size_full().rounded(3).bg(CYAN)))
+            .child(div().truncate().font_family(PX).text_size(13).line_height("13px").text_color(CREAM)
+              .child(tier === "full" && w >= 256 ? "POK\u00c9MON / AGENTS" : "AGENTS"))))
           .child(
             div()
               .id("ag-sort")
@@ -917,49 +997,57 @@ export default class Agents extends View {
               .flex()
               .items_center()
               .justify_center()
-              .rounded(4)
-              .bg(HOUSING_DARK)
+              .rounded(5)
+              .bg(KEY)
               .border_1()
-              .border_color(EDGE)
+              .border_color(KEY_EDGE)
+              .border_b(2)
+              .text_color(CREAM)
               .cursor_pointer()
-              .hover((s) => s.bg(HOUSING_HI).border_color(CREAM))
+              .hover((s) => s.bg(KEY_HOVER).border_color(CYAN))
               .on_click(() => openOverlay({ mod: "pokedex-agents", kind: "popup", width: 210, height: 224, props: { sortMenu: true } }))
               .tooltip(`Sort agents: ${sort.label}`)
               .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(12)),
           )
-          .when(collapsed, el => el.child(this.collectionButton(true))),
+          .when(isSpine, el => el.child(this.collectionButton(w, tier))),
       )
-      .when(!collapsed, el => el.child(div().mx(10).mt(7).child(this.collectionButton(false))))
-      .when(list.length === 0 && !collapsed, (el) =>
-        el.child(v_flex().mx(10).mt(8).p(10).gap(4).flex_none().bg(LCD).border(1.5).border_color(EDGE).rounded(6).shadow_sm()
-          .child(div().font_family(PX).text_size(15).line_height("15px").text_color(SCREEN).child("NO SIGNAL"))
-          .child(div().text_size(11.5).text_color(INK.soft).child("Agents appear here when they report status. Older versions and agents inside tmux may not."))),
+      .when(!isSpine, el => el.child(div().mx(isSlim ? 8 : 10).mt(isSlim ? 5 : 6).child(this.collectionButton(w, tier))))
+      .when(list.length === 0 && !isSpine, (el) =>
+        el.child(v_flex().mx(isSlim ? 8 : 10).mt(8).p(isSlim ? 8 : 10).gap(4).flex_none().bg(LCD).border(1.5).border_color(EDGE).rounded(6).shadow_sm()
+          .child(div().font_family(PX).text_size(14).line_height("15px").text_color(SCREEN).child("NO SIGNAL"))
+          .when(!isSlim, el2 => el2.child(div().text_size(11.5).text_color(INK.soft).child("Agents appear here when they report status. Older versions and agents inside tmux may not.")))),
       )
-      .child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 10).pt(2).pb(12).gap(collapsed ? 4 : 6).overflow_y_scrollbar().mode("always").children(rows))
+      .child(v_flex().id("ag-list").flex_1().min_h(0).px(isSpine ? 4 : isSlim ? 8 : 10).pt(isSpine ? 6 : 2).pb(collapsed ? 6 : 12).gap(isSpine ? 5 : isSlim ? 5 : 6).overflow_y_scrollbar().children(rows))
       .when(collapsed, (el) =>
         el.child(
           h_flex()
             .h(28)
+            .px(isSpine ? 6 : 8)
             .flex_none()
             .items_center()
             .justify_center()
             .child(
               div()
                 .id("collapse")
-                .px(8)
-                .py(2)
-                .rounded(4)
-                .bg(HOUSING_DARK)
+                .w_full()
+                .h(22)
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(5)
+                .bg(KEY)
                 .border_1()
-                .border_color(EDGE)
+                .border_color(KEY_EDGE)
+                .border_b(2)
                 .font_family(PX)
-                .text_size(14)
+                .text_size(13)
                 .line_height("14px")
                 .text_color(CREAM)
                 .cursor_pointer()
-                .hover((s) => s.bg(CYAN).text_color(SCREEN))
+                .tooltip("Expand Pokedex sidebar")
+                .hover((s) => s.bg(CYAN).border_color(CYAN).text_color(SCREEN))
                 .on_click(toggleSidebar)
-                .child("\u00bb"),
+                .child(isSpine ? "\u00bb" : "\u00bb EXPAND"),
             ),
         ),
       );

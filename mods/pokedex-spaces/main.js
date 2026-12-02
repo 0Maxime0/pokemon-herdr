@@ -4,7 +4,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home, settings } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -17,6 +17,13 @@ function find(node, id) {
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
+
+function showWorkspaceScreen() {
+  const root = layout();
+  if (find(root?.root ?? root, "screen")?.active !== "work-body") {
+    run("layout.select", { stack: "screen", child: "work-body" });
+  }
+}
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s, ps) {
@@ -42,6 +49,8 @@ const BEZEL = "#e6e0d0";
 const BEZEL_HI = "#f6f2e7";
 const BEZEL_SHADE = "#ada694";
 const KEY = "#252a30";
+const KEY_HOVER = "#333a43";
+const KEY_EDGE = "#14171b";
 const LCD = "#d6ecb6";
 const SCREEN = "#0e1a15";
 const SCREEN_PANEL = "#172b22";
@@ -85,6 +94,7 @@ export function tone(t, status) {
 
 export default class Spaces extends View {
   init(_props, cx) {
+    this.width = 308;
     this.git = {};
     this.checked = {};
     this.unsure = new Set();
@@ -317,17 +327,21 @@ export default class Spaces extends View {
     return out.filter(r => this.shown.has(r.w.id));
   }
 
-  grouped(t, collapsed) {
+  grouped(t, sideW, tier) {
+    const isSpine = tier === "spine";
+    const isSlim = tier === "slim";
     const rows = this.ordered();
-    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
+    const draw = (r) => (isSpine ? this.compact(r, t) : this.row(r, t, sideW, tier));
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     const loading = m => {
       const layout = machines().find(k => k.name === m)?.layout;
       return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
         || spaces().some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
     };
-    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).font_family(PX).text_size(13).text_color(CREAM_SOFT).child(collapsed ? "\u2026" : "Loading\u2026");
-    if (!remote.length && (collapsed || (loading(null) && !rows.length))) return loading(null) && !rows.length ? [loadingRow(null)] : rows.map(draw);
+    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(26).flex_none().px(isSpine ? 0 : 8).items_center().when(isSpine, el => el.justify_center()).font_family(PX).text_size(13).text_color(CREAM_SOFT).child(isSpine ? "\u2026" : "Loading\u2026");
+    if (!remote.length && (isSpine || (isSlim && sideW < 180) || (loading(null) && !rows.length))) {
+      return loading(null) && !rows.length ? [loadingRow(null)] : rows.map(draw);
+    }
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
@@ -336,19 +350,19 @@ export default class Spaces extends View {
       const connected = !m || machine?.state === "connected";
       const rebuilt = this.rebuilt(machine) || !!repair;
       const folded = this.folded.has(m);
-      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none();
-      const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(CHASSIS).bg(connected ? TRIM : CREAM);
-      const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 6).gap(6).items_center().font_family(PX).text_size(13).text_color(CREAM)
-        .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(m ? `${m} \u00b7 ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
-        .cursor_pointer().hover(s => s.bg(collapsed ? CHASSIS_DARK : SCREEN_RAISED))
+      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(12).flex_none();
+      const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(SCREEN).bg(connected ? TRIM : CREAM);
+      const head = h_flex().id(`machine-${m ?? "local"}`).h(24).flex_none().px(isSpine ? 0 : 6).gap(6).items_center().font_family(PX).text_size(13).text_color(CREAM)
+        .when(isSpine, el => el.mt(2).w_full().justify_center().rounded(4).tooltip(m ? `${m} \u00b7 ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
+        .cursor_pointer().hover(s => s.bg(SCREEN_RAISED))
         .on_click((_e, cx) => {
           folded ? this.folded.delete(m) : this.folded.add(m);
           localStorage.setItem("machines.folded", JSON.stringify([...this.folded]));
           cx.notify();
         })
-        .when(!collapsed, el => el.child(icon))
-        .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
-        .when(!collapsed, el => el.child(div().flex_1().truncate().child(m ?? "This computer"))
+        .when(!isSpine, el => el.child(icon))
+        .when(isSpine, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
+        .when(!isSpine, el => el.child(div().flex_1().truncate().child(m ?? "This computer"))
           .when(!connected && !rebuilt, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
           .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
             .child(div().max_w(120).truncate().child(repair?.error || "rebuilt \u00b7"))
@@ -361,17 +375,18 @@ export default class Spaces extends View {
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
           .child(div().size(6).rounded(3).flex_none().bg(connected ? TRIM : CREAM))
           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
-      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(5)
-        .text_size(12).text_color(CREAM_SOFT).hover(s => s.bg(collapsed ? CHASSIS_DARK : SCREEN_RAISED).text_color(TRIM))
+      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(26).flex_none().px(isSpine ? 0 : 8).gap(7).items_center().rounded(5)
+        .text_size(12).text_color(CREAM_SOFT).hover(s => s.bg(SCREEN_RAISED).text_color(TRIM))
         .on_click(() => run("space.new", { machine: m ?? "" }))
-        .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
+        .when(isSpine, el => el.w_full().rounded(4).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
           .child(h_flex().size(18).rounded(5).border_1().border_color(CREAM).items_center().justify_center()
             .child(svg("mods/workspace-chrome/plus.svg").size(10))))
-        .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(12)).child(div().font_family(PX).text_size(13).child("New space there")));
-      if (!collapsed && rebuilt) return [head];
+        .when(!isSpine, el => el.child(svg("mods/workspace-chrome/plus.svg").size(12)).child(div().font_family(PX).text_size(13).child("New space there")));
+      if (!isSpine && rebuilt) return [head];
+      if (isSlim && sideW < 180 && !remote.length) return mine.map(draw);
 
       // Crisp machine band inside the dark emerald screen — padded generously so count & + never clip
-      const pixelHead = !collapsed && h_flex().id(`machine-${m ?? "local"}`).h(26).mt(3).mb(2).flex_none().pl(7).pr(6).items_center()
+      const pixelHead = !isSpine && h_flex().id(`machine-${m ?? "local"}`).h(26).mt(3).mb(2).flex_none().pl(7).pr(6).items_center()
         .rounded(4).bg(SCREEN_PANEL).border_l(2.5).border_color(connected ? TRIM : LED_AMBER)
         .cursor_pointer().hover(s => s.bg(SCREEN_RAISED))
         .on_click((_e, cx) => {
@@ -381,7 +396,7 @@ export default class Spaces extends View {
         })
         .child(pixelHeading(t, {
           icon: `${ART}/${m ? "server" : "monitor"}.svg`,
-          label: m ?? "This machine",
+          label: isSlim ? (m ?? "Local") : (m ?? "This machine"),
           color: connected ? LCD : LED_AMBER,
           right: [
             div().flex_none().px(5).py(1).rounded(3).bg(SCREEN).border_1().border_color(SCREEN_LINE)
@@ -395,9 +410,8 @@ export default class Spaces extends View {
               .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")] : []),
           ],
         }));
-      if (!collapsed) return [pixelHead, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : empty])];
-      const cell = collapsed ? railCell : (el) => el;
-      return [cell(head), ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
+      if (!isSpine) return [pixelHead, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : empty])];
+      return [head, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : empty])];
     });
   }
 
@@ -415,8 +429,9 @@ export default class Spaces extends View {
     return Number.isInteger(id) && id >= 1 && id <= 151 ? id : null;
   }
 
-  row({ w, i, g, tree, at, nth }, t) {
+  row({ w, i, g, tree, at, nth }, t, sideW, tier) {
     const on = w.active;
+    const isSlim = tier === "slim";
     const pet = tree ? null : this.partner(w);
     const folder = normFolder(at);
     const tip = [nth ? `${w.name} #${nth}` : w.name, folder, g ? [g.name, g.branch ?? "detached"].join(" \u00b7 ") : "",
@@ -425,17 +440,18 @@ export default class Spaces extends View {
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
+    const sockSize = isSlim ? 18 : 22;
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
-      .pl(8)
-      .pr(6)
-      .h(rowHeight({ tree }))
+      .pl(isSlim ? 5 : 8)
+      .pr(isSlim ? 4 : 6)
+      .h(isSlim ? 25 : rowHeight({ tree }))
       .flex_none()
       .justify_center()
       .rounded(4)
       .tooltip(tip)
-      .border_l(3)
+      .border_l(isSlim ? 2.5 : 3)
       .border_color(on ? TRIM : SCREEN)
       .when(on, (el) => el.bg(LCD))
       .when(!on, (el) => el.hover((s) => s.bg(SCREEN_PANEL).border_color(SCREEN_LINE)))
@@ -465,59 +481,86 @@ export default class Spaces extends View {
         if (from !== null && over === w.id && from !== w.id) {
           const index = spaces().findIndex(s => s.id === w.id);
           if (index !== -1) run("space.move", { id: from, index: index + 1 });
-        } else if (from === w.id) run("space.select", { id: w.id });
+        } else if (from === w.id) { showWorkspaceScreen(); run("space.select", { id: w.id }); }
         cx.notify();
       })
       .on_mouse_down("right", () => this.menu(w))
       .child(
         h_flex()
-          .gap(7)
+          .min_w(0)
+          .gap(isSlim ? 5 : 7)
           .items_center()
-          .when(Boolean(tree), el => el.pl(18).child(svg("mods/workspace-chrome/branch.svg").size(12).text_color(on ? INK : CREAM_SOFT)))
-          .when(!tree, el => el.child(div().size(6).rounded(2).flex_none().bg(fill)))
-          .when(Boolean(pet), el => el.child(div().id(`pet-${w.id}`).size(22).flex_none().overflow_hidden()
-            .rounded(3).bg(on ? INK + "14" : SCREEN_PANEL)
+          .when(Boolean(tree), el => el.pl(isSlim ? 10 : 18).child(svg("mods/workspace-chrome/branch.svg").size(isSlim ? 10 : 12).text_color(on ? INK : CREAM_SOFT)))
+          .when(!tree, el => el.child(div().size(isSlim ? 5 : 6).rounded(2).flex_none().bg(fill)))
+          .when(Boolean(pet), el => el.child(div().id(`pet-${w.id}`).size(sockSize).flex_none().overflow_hidden()
+            .rounded(3).bg(on ? INK + "16" : SCREEN_PANEL).border_1().border_color(on ? INK + "26" : SCREEN_LINE)
             .flex().items_center().justify_center()
             .tooltip(`Mascot: #${String(pet).padStart(3, "0")}`)
-            .child(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(pet) ? "shiny/" : ""}${pet}.png`).size(30).flex_none())))
-          .child(div().min_w(0).truncate().font_family(PX).text_size(15).line_height("15px")
+            .child(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(pet) ? "shiny/" : ""}${pet}.png`).size(isSlim ? 24 : 30).flex_none())))
+          .child(div().flex_1().min_w(0).truncate().font_family(PX).text_size(isSlim ? 13 : 15).line_height(isSlim ? "13px" : "15px")
             .text_color(on ? INK : CREAM).child(w.name))
-          .when(Boolean(nth), el => el.child(div().flex_none().px(3).rounded(2)
+          .when((w.tabs?.length ?? 0) > 1 && tier === "full" && sideW >= 270 && !nth, el => el.child(div().flex_none().px(3.5).rounded(2)
+            .bg(on ? INK + "14" : SCREEN_PANEL)
+            .font_family(PX).text_size(10.5).line_height("12px")
+            .text_color(on ? INK + "99" : CREAM_SOFT + "88").child(`${w.tabs.length}t`)))
+          .when(Boolean(nth) && (!isSlim || sideW >= 185), el => el.child(div().flex_none().px(3).rounded(2)
             .bg(on ? INK + "1a" : SCREEN_PANEL)
             .font_family(PX).text_size(12).line_height("14px")
             .text_color(on ? INK + "cc" : CREAM_SOFT + "b3").child(`#${nth}`)))
           .when(w.status === "blocked" || w.status === "done", el => el.child(div().flex_none().px(4).rounded(3)
             .bg(w.status === "blocked" ? LED_RED : LED_GREEN)
-            .font_family(PX).text_size(12).line_height("14px")
+            .font_family(PX).text_size(11).line_height("13px")
             .text_color(w.status === "blocked" ? CREAM : INK)
             .child(w.status === "blocked" ? "!" : "*")))
-          .child(div().flex_1())
-          .when(Boolean(g), el => el.child(this.gitArrows(g, on))),
+          .when(Boolean(g) && (!isSlim || sideW >= 185), el => el.child(this.gitArrows(g, on))),
       );
   }
 
-  compact({ w, i }) {
-    return railCell(h_flex()
+  compact({ w, i, at, g, tree, nth }, t) {
+    const on = w.active;
+    const pet = tree ? null : this.partner(w);
+    const colors = shared("space.colors") ?? {};
+    const color = colors[w.id] ?? "ansi6";
+    const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
+    const folder = normFolder(at);
+    const tip = [nth ? `${w.name} #${nth}` : w.name, folder, g ? [g.name, g.branch ?? "detached"].join(" \u00b7 ") : ""].filter(Boolean).join("\n");
+    return h_flex()
       .id(`space-${w.id}`)
       .relative()
-      .w(RAIL_CELL)
-      .h(26)
-      .rounded(6)
-      .border_1()
-      .border_color(w.active ? TRIM : CHASSIS_DEEP)
+      .w_full()
+      .h(28)
+      .px(4)
+      .gap(4)
+      .rounded(4)
+      .border_l(2.5)
+      .border_color(on ? TRIM : SCREEN)
       .justify_center()
       .items_center()
       .cursor_pointer()
-      .when(w.active, (el) => el.bg(LCD))
-      .when(!w.active, (el) => el.bg(CHASSIS_DARK).hover((s) => s.bg(CHASSIS_DEEP)))
-      .on_click(() => run("space.select", { id: w.id }))
-      .child(div().font_family(PX).text_size(15).text_color(w.active ? INK : CREAM).child(String(i + 1)))
-      .child(div().absolute().right(4).text_color(w.active ? INK : (w.status === "blocked" ? LED_AMBER : LCD)).child(glyph(w.status))));
+      .tooltip(tip)
+      .when(on, (el) => el.bg(LCD))
+      .when(!on, (el) => el.hover((s) => s.bg(SCREEN_PANEL).border_color(SCREEN_LINE)))
+      .on_click(() => { showWorkspaceScreen(); run("space.select", { id: w.id }); })
+      .on_mouse_down("right", () => this.menu(w))
+      .when(Boolean(pet), el => el.child(div().size(22).flex_none().overflow_hidden().rounded(3)
+        .bg(on ? INK + "14" : SCREEN_PANEL).flex().items_center().justify_center()
+        .child(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(pet) ? "shiny/" : ""}${pet}.png`).size(26).flex_none())))
+      .when(!pet, el => el.child(h_flex().gap(4).items_center()
+        .child(div().size(6).rounded(2).bg(fill))
+        .child(div().font_family(PX).text_size(13).text_color(on ? INK : CREAM).child(String(i + 1)))))
+      .when(w.status === "blocked" || w.status === "done", el => el.child(div().absolute().top(2).right(2).size(6).rounded(3)
+        .bg(w.status === "blocked" ? LED_RED : LED_GREEN)));
   }
 
   render() {
     const t = theme();
-    const collapsed = narrow();
+    const root = layout();
+    const sidebarPx = find(root?.root ?? root, "sidebar")?.size?.px;
+    const w = Number.isFinite(sidebarPx) ? sidebarPx : (this.width / (Number(settings().zoom) || 1));
+    const tier = w < 115 ? "spine" : w < 220 ? "slim" : "full";
+    const isSpine = tier === "spine";
+    const isSlim = tier === "slim";
+
     const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();
     const ids = new Set(sp.map(p => p.id));
@@ -531,54 +574,46 @@ export default class Spaces extends View {
     }
     if (changed) setShared("space.colors", kept);
 
-    if (collapsed) {
-      return v_flex().size_full().min_h(0).bg(CHASSIS).text_size(13)
-        .child(h_flex().h(30).flex_none().items_center().justify_center().border_b(1).border_color(CHASSIS_DEEP)
-          .child(div().id("space-new").size(22).flex_none().flex().items_center().justify_center().rounded(4)
-            .bg(CHASSIS_DARK).border_1().border_color(CHASSIS_DEEP).font_family(PX).text_size(15).text_color(CREAM)
-            .cursor_pointer().tooltip("New space").hover(s => s.bg(TRIM).text_color(INK))
-            .on_click(() => run("space.new")).child("+")))
-        .child(v_flex().flex_1().min_h(0).pt(6).pb(10).gap(4).overflow_y_scrollbar().mode("always")
-          .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
-          .children(this.grouped(t, true)));
-    }
-
-    // Full Gen 1 Pokedex Ivory-Bezel Screen Housing
-    return v_flex().size_full().min_h(0).bg(CHASSIS).px(10).pt(4).pb(8).gap(6).text_size(13)
-      // Section header strip
-      .child(h_flex().h(24).flex_none().px(2).items_center().justify_between().text_color(CREAM)
-        .child(h_flex().gap(7).items_center()
-          .child(div().size(10).rounded(5).border_1().border_color(CREAM).bg(TRIM).flex_none())
-          .child(div().font_family(PX).text_size(14).line_height("14px").text_color(CREAM).child("PROJECTS / SPACES")))
+    // Gen 1 Pokedex Titanium-Ivory Screen Bezel across ALL widths (spine, slim, full)
+    return v_flex().id("sp-root").size_full().min_h(0).bg(CHASSIS)
+      .pb(isSpine ? 6 : isSlim ? 6 : 8).gap(isSpine ? 4 : isSlim ? 5 : 6).text_size(13)
+      .on_size_change((size, cx) => { this.width = size.width; cx.notify(); })
+      // Section header strip (twin of pokedex-agents header)
+      .child(h_flex().h(28).flex_none().px(isSpine ? 6 : 10).items_center().justify_between().text_color(CREAM).gap(isSpine ? 4 : 6)
+        .child(h_flex().min_w(0).gap(6).items_center()
+          .child(div().size(10).rounded(5).bg(CHASSIS_DEEP).p(2).flex_none()
+            .child(div().size_full().rounded(3).bg(TRIM)))
+          .when(!isSpine, el => el.child(div().truncate().font_family(PX).text_size(13).line_height("13px").text_color(CREAM)
+            .child(tier === "full" && w >= 256 ? "PROJECTS / SPACES" : "SPACES"))))
         .child(div().id("space-new").size(22).flex_none().flex().items_center().justify_center()
-          .rounded(4).bg(CHASSIS_DARK).border_1().border_color(CHASSIS_DEEP)
-          .font_family(PX).text_size(15).line_height("15px").text_color(CREAM)
+          .rounded(5).bg(KEY).border_1().border_color(KEY_EDGE).border_b(2)
+          .font_family(PX).text_size(14).line_height("14px").text_color(CREAM)
           .cursor_pointer().tooltip("New space")
-          .hover(s => s.bg(CHASSIS_HI).border_color(CREAM))
+          .hover(s => s.bg(KEY_HOVER).border_color(TRIM))
           .on_click(() => run("space.new")).child("+")))
-      // Iconic Gen 1 Titanium-Ivory Screen Bezel (twin top red micro-LEDs, recessed dark glass, bottom red power LED + speaker slots)
-      .child(v_flex().flex_1().min_h(0).rounded(8).rounded_bl(18)
+      // Iconic Gen 1 Titanium-Ivory Screen Bezel
+      .child(v_flex().flex_1().min_h(0).mx(isSpine ? 5 : isSlim ? 7 : 10)
+        .rounded(isSpine ? 6 : 8).rounded_bl(isSpine ? 12 : isSlim ? 14 : 18)
         .bg(BEZEL).border_1().border_color(CHASSIS_DEEP)
         .border_t(1.5).border_b(2.5).shadow_md()
         // Top bezel ridge with twin red indicator dots
-        .child(h_flex().h(14).flex_none().items_center().justify_center().gap(10)
-          .rounded_t(7).bg(BEZEL_HI).border_b(1).border_color(BEZEL_SHADE + "66")
-          .child(div().size(5).rounded(3).bg(LED_RED).border_1().border_color("#7a0e22"))
-          .child(div().size(5).rounded(3).bg(LED_RED).border_1().border_color("#7a0e22")))
+        .child(h_flex().h(isSpine ? 10 : isSlim ? 12 : 14).flex_none().items_center().justify_center().gap(isSpine ? 6 : 10)
+          .rounded_t(isSpine ? 5 : 7).bg(BEZEL_HI).border_b(1).border_color(BEZEL_SHADE + "66")
+          .child(div().size(isSpine ? 4 : 5).rounded(3).bg(LED_RED).border_1().border_color("#7a0e22"))
+          .child(div().size(isSpine ? 4 : 5).rounded(3).bg(LED_RED).border_1().border_color("#7a0e22")))
         // Recessed dark phosphor screen well
-        .child(v_flex().flex_1().min_h(0).mx(8).mt(5).rounded(4)
-          .bg(SCREEN).border_2().border_color("#25362e")
-          .child(v_flex().flex_1().min_h(0).px(5).py(3).gap(2).overflow_y_scrollbar().mode("always")
+        .child(v_flex().flex_1().min_h(0).mx(isSpine ? 4 : isSlim ? 6 : 8).mt(isSpine ? 3 : 5).rounded(4)
+          .bg(SCREEN).border_2().border_color("#1b2c25")
+          .child(v_flex().flex_1().min_h(0).px(isSpine ? 3 : isSlim ? 4 : 5).py(3).gap(2).overflow_y_scrollbar()
             .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
-            .children(this.grouped(t, false))))
-        // Bottom bezel chin: classic Gen 1 red power LED on left + 4 speaker grille vents on right
-        .child(h_flex().h(18).flex_none().px(14).items_center().justify_between()
-          .child(h_flex().gap(6).items_center()
-            .child(div().size(9).rounded(5).bg(LED_RED).border_1().border_color("#6d0c1d")
-              .child(div().size(2.5).mt(1.5).ml(1.5).rounded(2).bg("#ff99a8"))))
+            .children(this.grouped(t, w, tier))))
+        // Bottom bezel chin: classic Gen 1 red power LED on left + speaker grille vents on right
+        .child(h_flex().h(isSpine ? 14 : isSlim ? 16 : 18).flex_none().px(isSpine ? 8 : isSlim ? 10 : 14).items_center().justify_between()
+          .child(div().size(isSpine ? 7 : 9).rounded(5).bg(LED_RED).border_1().border_color("#6d0c1d")
+            .child(div().size(2).mt(1.5).ml(1.5).rounded(2).bg("#ff99a8")))
           .child(v_flex().gap(2).items_end()
-            .child(div().w(22).h(1.5).rounded(1).bg(KEY))
-            .child(div().w(22).h(1.5).rounded(1).bg(KEY))
-            .child(div().w(22).h(1.5).rounded(1).bg(KEY)))));
+            .child(div().w(isSpine ? 12 : isSlim ? 16 : 22).h(1.5).rounded(1).bg(KEY))
+            .child(div().w(isSpine ? 12 : isSlim ? 16 : 22).h(1.5).rounded(1).bg(KEY))
+            .when(!isSpine, el => el.child(div().w(isSlim ? 16 : 22).h(1.5).rounded(1).bg(KEY))))));
   }
 }

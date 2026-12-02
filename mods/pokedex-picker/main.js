@@ -3,7 +3,24 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { agents, spaces, terminals, run, hc, theme, settings, props, closeOverlay, shared, setShared, home, exec } from "herdr";
+import { agents, spaces, terminals, run, hc, theme, settings, props, closeOverlay, shared, setShared, home, exec, layout } from "herdr";
+
+function findNode(node, id) {
+  if (!node) return null;
+  if (node.id === id) return node;
+  for (const c of node.children ?? []) {
+    const hit = findNode(c, id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function ensureWorkspaceScreen() {
+  const root = layout();
+  if ((findNode(root?.root ?? root, "screen")?.active ?? "work-body") !== "work-body") {
+    run("layout.select", { stack: "screen", child: "work-body" });
+  }
+}
 
 const MARK = { ansi6: "#2cc8ff", ansi3: "#f08a4b", ansi4: "#5b8def", ansi5: "#9b7cf6", ansi2: "#4ce68a", ansi1: "#e85d8a" };
 const PROJECT_COLORS = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
@@ -167,6 +184,7 @@ export default class Picker extends View {
       return;
     }
     this.close();
+    ensureWorkspaceScreen();
     if (r.kind === "create") {
       const path = /^(~(\/|$)|\/)/.test(r.text);
       run("space.new", path ? { folder: r.text.replace(/^~/, home()) } : { name: r.text });
@@ -179,7 +197,9 @@ export default class Picker extends View {
 
   glyph(t, st) {
     if (st === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(C.cyan).spin(900);
-    return div().w(12).flex_none().text_color(st === "blocked" ? C.ledAmber : st === "done" ? C.ledGreen : C.dim)
+    return h_flex().size(12).flex_none().items_center().justify_center()
+      .text_size(12).line_height("12px")
+      .text_color(st === "blocked" ? C.ledAmber : st === "done" ? C.ledGreen : C.dim)
       .child(st === "idle" ? "\u25cb" : st ? "\u25cf" : "\u00b7");
   }
 
@@ -192,8 +212,9 @@ export default class Picker extends View {
   }
 
   keyChip(label) {
-    return div().px(6).py(2).rounded(4).bg(C.crimsonDark).border_1().border_color(C.crimsonDeep)
-      .text_size(10).font_semibold().text_color(C.creamSoft).child(label);
+    return h_flex().h(18).px(5).flex_none().items_center().justify_center().rounded(3)
+      .bg(C.crimsonDark).border_1().border_color(C.crimsonDeep)
+      .font_family(PIXEL).text_size(9.5).line_height("10px").text_color(C.creamSoft).child(label);
   }
 
   render() {
@@ -251,7 +272,7 @@ export default class Picker extends View {
           .when(on, (el) => el.bg(C.raised))
           .hover((s) => s.bg(C.raised))
           .on_click(() => this.go(r))
-          .child(div().w(12).font_bold().text_color(C.cyan).child("+"))
+          .child(h_flex().size(12).flex_none().items_center().justify_center().font_bold().text_color(C.cyan).child("+"))
           .child(div().flex_none().text_color(C.muted).child(path ? "new space in" : "new space"))
           .child(div().flex_1().min_w(0).truncate().font_semibold().text_color(C.cream).child(shown))
           .when(on, (el) => el.child(div().px(5).py(1).rounded(3).bg(C.screen).text_size(10.5).text_color(C.lcd).child("Enter")));
@@ -265,7 +286,7 @@ export default class Picker extends View {
           .when(on, (el) => el.bg(C.raised).text_color(C.cream))
           .hover((s) => s.bg(C.raised).text_color(C.cream))
           .on_click(() => this.go(r))
-          .child(div().w(12).text_color(C.cyan).child("+"))
+          .child(h_flex().size(12).flex_none().items_center().justify_center().text_color(C.cyan).child("+"))
           .child(label);
       }
       const who = r.mine.map((a) => a.program?.name ?? "agent").join(" \u00b7 ");
@@ -273,12 +294,12 @@ export default class Picker extends View {
       const pet = partnerOf(r.w);
       return h_flex().id(`pk-${r.ctx.id}`).mx(2).px(10).h(34).rounded(6).gap(9).items_center().cursor_pointer()
         .border_l(3).border_color(on ? C.cyan : C.screenDeep)
-        .when(on, (el) => el.bg(C.raised))
-        .hover((s) => s.bg(C.raised))
+        .when(on, (el) => el.bg("#1d382c"))
+        .hover((s) => s.bg("#1d382c"))
         .on_click(() => this.go(r))
         .child(this.glyph(t, r.ctx.status))
         .child(pet
-          ? div().size(24).flex_none().rounded(4).bg(C.panel).overflow_hidden().flex().items_center().justify_center()
+          ? div().size(24).flex_none().rounded(4).bg(C.panel).border_1().border_color(C.line).overflow_hidden().flex().items_center().justify_center()
             .child(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(pet) ? "shiny/" : ""}${pet}.png`).size(30).flex_none())
           : h_flex().size(20).mx(2).flex_none().rounded(5).bg(spaceColor(t, r.w)).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child([...r.w.name][0]?.toUpperCase() ?? "?"))
         .child(div().flex_none().max_w(210).truncate().font_semibold().text_color(C.cream).child(r.w.name))
@@ -312,12 +333,13 @@ export default class Picker extends View {
           .child(div().flex_1().font_family(PIXEL).text_size(17).text_color(C.cream).child("QUICK SCAN / GO TO"))
           .child(h_flex().gap(4).items_center()
             .child(this.keyChip("\u2191\u2193"))
-            .child(this.keyChip("Enter"))
+            .child(this.keyChip("ENTER"))
             .child(this.keyChip("^D")))
-          .child(div().id("picker-esc").px(7).py(2).rounded(4).bg(C.key).border_1().border_color(C.keyEdge)
-            .text_size(10.5).font_semibold().text_color(C.cream).cursor_pointer()
-            .hover((s) => s.bg(C.ledRed).border_color(C.crimsonDeep))
-            .on_click(() => this.close()).child("Esc"))))
+          .child(h_flex().id("picker-esc").h(22).px(7).flex_none().items_center().justify_center().rounded(5)
+            .bg(C.key).border_1().border_color(C.keyEdge).border_b(2)
+            .font_family(PIXEL).text_size(10).line_height("10px").text_color(C.cream).cursor_pointer()
+            .hover((s) => s.bg(C.ledRed).border_color(C.crimsonDeep).text_color("#ffffff"))
+            .on_click(() => this.close()).child("ESC"))))
       // Search & results
       .child(v_flex().p(12).gap(10)
         .child(h_flex().h(36).flex_none().px(10).gap(8).items_center().rounded(6)

@@ -5,7 +5,7 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, closeOverlay, openOverlay, run, playSound } from "herdr";
+import { props, closeOverlay, openOverlay, run, playSound, setShared } from "herdr";
 
 const STRIPE = { error: "#ff4757", warning: "#ffc845", success: "#4ce68a", info: "#2cc8ff" };
 const SPRITE = /^mods\/pokedex-agents\/pokemon\/\d+\.png$/;
@@ -58,7 +58,12 @@ export default class PokedexToast extends View {
   }
 
   open(p) {
-    if (p.action?.name) run(p.action.name, p.action.args ?? {});
+    if (isEncounter(p) || p.action?.args?.name === "pokedex-encounter") {
+      setShared("pokedex.encounter.req", { seq: Date.now() });
+      run("layout.select", { stack: "screen", child: "encounter-screen" });
+    } else if (p.action?.name) {
+      run(p.action.name, p.action.args ?? {});
+    }
     closeOverlay(p.overlay);
   }
 
@@ -110,21 +115,21 @@ export default class PokedexToast extends View {
             .child(div().truncate().text_size(11.5).text_color(C.muted)
               .child(p.body ?? "Waiting in the tall grass.")))
           .child(h_flex().gap(8).items_center()
-            .child(h_flex().id("wild-catch").h(28).px(10).gap(6).items_center().rounded(5)
-              .bg(C.lcd).border_1().border_color(C.crimsonDeep).border_b(2)
-              .text_color(C.ink).text_size(12).font_semibold().cursor_pointer()
-              .hover(s => s.bg(C.cyan))
+            .child(h_flex().id("wild-catch").h(26).px(10).gap(6).items_center().rounded(4)
+              .bg(C.lcd).border_1().border_color("#9eb87e").border_b(2)
+              .font_family(PIXEL).text_size(11).line_height("11px").text_color(C.ink).cursor_pointer()
+              .hover(s => s.bg(C.cyan).border_color(C.cyan).text_color(C.ink))
               .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
               .on_click((_e, cx) => { cx.stop_propagation(); this.open(p); })
-              .child(image(`${ART}/pokeball.svg`).size(14).flex_none())
-              .child("Catch Now"))
-            .child(div().id("wild-later").h(28).px(10).flex().items_center().rounded(5)
-              .bg(C.key).border_1().border_color(C.keyEdge).border_b(2)
-              .text_color(C.cream).text_size(11.5).font_semibold().cursor_pointer()
-              .hover(s => s.bg(C.keyHi).border_color(C.cyan))
+              .child(image(`${ART}/pokeball.svg`).size(13).flex_none())
+              .child("CATCH NOW"))
+            .child(h_flex().id("wild-later").h(26).px(10).items_center().justify_center().rounded(4)
+              .bg("#182c24").border_1().border_color(C.line)
+              .font_family(PIXEL).text_size(11).line_height("11px").text_color(C.cream).cursor_pointer()
+              .hover(s => s.bg("#223d32").border_color(C.cyan).text_color(C.cream))
               .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
               .on_click((_e, cx) => { cx.stop_propagation(); closeOverlay(p.overlay); })
-              .child("Later")))));
+              .child("LATER")))));
   }
 
   render() {
@@ -144,13 +149,14 @@ export default class PokedexToast extends View {
       .border_color(C.crimson)
       .border_l(4)
       .rounded(8)
+      .shadow_md()
       .font_family("Geist")
       .cursor_pointer()
       .hover((s) => s.bg(C.screen))
       .on_click(() => this.open(p))
-      .child(div().size(38).flex_none().rounded(6).bg(C.lcd).border_1().border_color(C.crimsonDeep)
-        .flex().items_center().justify_center()
-        .child(p.icon ? image(p.icon).size(SPRITE.test(p.icon) ? 34 : 18).flex_none() : div().size(10).rounded(5).bg(stripe)))
+      .child(div().size(40).flex_none().rounded(6).bg(C.lcd).border_1().border_color(C.crimsonDeep)
+        .flex().items_center().justify_center().overflow_hidden()
+        .child(p.icon ? image(p.icon).size(SPRITE.test(p.icon) ? 36 : 18).flex_none() : div().size(10).rounded(5).bg(stripe)))
       .child(
         v_flex()
           .flex_1()

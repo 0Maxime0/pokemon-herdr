@@ -68,7 +68,7 @@ export default class Pane extends View {
   button(id, iconName, tip, command, args, danger = false) {
     return div()
       .id(id)
-      .size(22)
+      .size(24)
       .flex_none()
       .flex()
       .items_center()
@@ -76,7 +76,7 @@ export default class Pane extends View {
       .rounded(4)
       .border_1()
       .border_color(C.line)
-      .bg(C.panel)
+      .bg("#182c24")
       .text_color(C.cream)
       .cursor_pointer()
       .tooltip(tip)
@@ -149,15 +149,15 @@ export default class Pane extends View {
       .when(Boolean(mascot), (el) => el.child(mascot))
       .when(Boolean(pic), (el) => el.child(pic))
       // Program cartridge nameplate
-      .child(div().flex_none().truncate().max_w(220).px(6).py(1.5).rounded(4)
+      .child(h_flex().flex_none().max_w(220).h(20).px(6).items_center().rounded(3)
         .bg(p.focused ? C.lcd : C.panel).border_1().border_color(p.focused ? C.lcd : C.line)
-        .font_family(PX).text_size(14).line_height("14px")
-        .text_color(p.focused ? C.ink : C.lcd).child(name.toUpperCase()))
+        .child(div().min_w(0).truncate().font_family(PX).text_size(13).line_height("13px")
+          .text_color(p.focused ? C.ink : C.lcd).child(name.toUpperCase())))
       // Clean normalized folder path
       .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(p.focused ? C.cream + "d4" : C.muted).child(folder(p.cwd)))
       // Git branch telemetry badge
       .when(Boolean(p.branch), el => el.child(h_flex().flex_none().max_w(180).h(20).px(7).items_center().rounded(4)
-        .bg(C.panel).border_1().border_color(C.line)
+        .bg(C.screenDeep).border_1().border_color(C.line)
         .child(div().truncate().text_size(11).font_semibold().text_color(C.cyan).child(`\u2387 ${p.branch}`))))
       // Status telemetry pill
       .when(Boolean(st), el => el.child(this.statusPill(st)))

@@ -10,7 +10,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, focused, layout, nextCommand, notify, placement, run, shared } from "herdr";
+import { agents, focused, layout, nextCommand, notify, placement, run, shared, setShared } from "herdr";
 
 const C = {
   screenDeep: "#0e1a15",
@@ -85,6 +85,17 @@ function findNode(node, id) {
   return null;
 }
 
+function activeScreen() {
+  const root = layout();
+  return findNode(root?.root ?? root, "screen")?.active ?? "work-body";
+}
+
+function showWorkspaceScreen() {
+  if (activeScreen() !== "work-body") {
+    run("layout.select", { stack: "screen", child: "work-body" });
+  }
+}
+
 function mascotOf(spaceName) {
   if (!spaceName) return null;
   const key = (shared("pokedex.projects") ?? {})[spaceName] ?? spaceName;
@@ -109,6 +120,7 @@ export default class PokedexAlerts extends View {
     const first = needy()[0];
     if (c === "next-needy" || c === "peek") {
       if (!first) return notify({ title: "No agent needs you", level: "info", timeout: 2000 });
+      showWorkspaceScreen();
       run(c === "peek" ? "terminal.peek" : "agent.focus", { terminal: first.address });
       if (c === "next-needy") run("pane.focus", { terminal: first.address });
     } else if (c === "pin") {
@@ -116,6 +128,7 @@ export default class PokedexAlerts extends View {
       if (!me) return notify({ title: "Focus an agent to pin it", level: "info", timeout: 2000 });
       run("terminal.pin", { terminal: me.address, pinned: !me.pinned });
     } else if (c === "focus") {
+      showWorkspaceScreen();
       const view = findNode(layout()?.root ?? layout(), "view");
       run("layout.select", { stack: "view", child: view?.active === "focus" ? "main" : "focus" });
     }
@@ -127,108 +140,120 @@ export default class PokedexAlerts extends View {
   }
 
   button(id, label, onClick, primary = false) {
-    return div().id(id).px(7).h(22).flex().items_center().flex_none().rounded(4)
-      .border_1().border_color(primary ? C.lcd : C.keyEdge)
-      .bg(primary ? C.lcd : C.key).text_size(11).font_semibold()
+    return h_flex().id(id).h(20).px(6).flex_none().items_center().justify_center().rounded(3)
+      .border_1().border_color(primary ? "#9eb87e" : C.line)
+      .when(primary, el => el.border_b(1.5))
+      .bg(primary ? C.lcd : "#182c24")
+      .font_family(PIXEL).text_size(9.5).line_height("10px")
       .text_color(primary ? C.ink : C.cream).cursor_pointer()
-      .hover(s => s.bg(primary ? C.cyan : C.keyHi).border_color(C.cyan).text_color(primary ? C.ink : "#ffffff"))
+      .hover(s => s.bg(primary ? C.cyan : "#223d32").border_color(C.cyan).text_color(primary ? C.ink : C.cream))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { cx.stop_propagation(); onClick(); })
-      .child(label);
+      .child(label.toUpperCase());
   }
 
-  // Compact Wild Encounter Radar Card — pops into the corner when wild Pokemon wait in the tall grass
+  // Frameless Wild Encounter Radar item inside Herdr's floating frame
   wildCard(wild) {
     const lead = wild[0];
     const name = speciesName(lead.id);
     const extra = wild.length - 1;
-    return h_flex().id("hud-wild").h(64).px(10).gap(10).items_center().flex_none()
-      .rounded(8).bg(C.screenDeep).border_1().border_color(C.gold + "aa").border_l(3)
-      .cursor_pointer()
+    return h_flex().id("hud-wild").h(44).px(5).gap(9).items_center().flex_none()
+      .rounded(5).cursor_pointer()
       .tooltip(`Wild ${name} waiting in the tall grass (${wild.length}/${WILD_MAX}) \u00b7 Click to encounter`)
-      .hover(s => s.bg(C.screen).border_color(C.cyan))
+      .hover(s => s.bg(C.panel))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { cx.stop_propagation(); run("mod.open", { name: "pokedex-encounter" }); })
-      .child(div().relative().size(46).flex_none().rounded(23).bg(C.lcd).border_2().border_color(C.crimson)
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        setShared("pokedex.encounter.req", { seq: Date.now() });
+        run("layout.select", { stack: "screen", child: "encounter-screen" });
+      })
+      .child(div().w(3).h(32).flex_none().rounded(1.5).bg(C.gold))
+      .child(div().relative().size(38).flex_none().rounded(19).bg(C.lcd).border(1.5).border_color(C.gold)
         .overflow_hidden().flex().items_center().justify_center()
-        .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(38).opacity(0.85))
-        .child(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(lead.id) ? "shiny/" : ""}${lead.id}.png`).size(44).flex_none()
+        .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(32).opacity(0.85))
+        .child(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(lead.id) ? "shiny/" : ""}${lead.id}.png`).size(36).flex_none()
           .loop("top", { from: 0, to: -3, period: 850 })))
-      .child(v_flex().flex_none().gap(3)
+      .child(v_flex().flex_none().gap(2)
         .child(h_flex().gap(5).items_center()
-          .child(div().size(15).flex_none().rounded(3).bg(C.crimson).flex().items_center().justify_center()
-            .font_family(PIXEL).text_size(11).text_color(C.cream).child("!")
+          .child(div().size(13).flex_none().rounded(2.5).bg(C.crimson).flex().items_center().justify_center()
+            .font_family(PIXEL).text_size(10).text_color(C.cream).child("!")
             .loop("opacity", { from: 0.4, to: 1, period: 900 }))
-          .child(div().font_family(PIXEL).text_size(14).line_height("14px").text_color(C.cream).child(`WILD ${name.toUpperCase()}`))
-          .when(extra > 0, el => el.child(div().px(4).py(0.5).rounded(3).bg(C.panel).border_1().border_color(C.line)
-            .font_family(PIXEL).text_size(10).text_color(C.gold).child(`+${extra}`))))
+          .child(div().font_family(PIXEL).text_size(13.5).line_height("14px").text_color(C.cream).child(`WILD ${name.toUpperCase()}`))
+          .when(extra > 0, el => el.child(div().px(4).py(0.5).rounded(3).bg(C.panel).border_1().border_color(C.gold + "66")
+            .font_family(PIXEL).text_size(9.5).text_color(C.gold).child(`+${extra}`))))
         .child(h_flex().gap(6).items_center()
-          .child(div().text_size(10.5).text_color(C.muted).child(`Tall grass ${wild.length}/${WILD_MAX}`))
+          .child(div().text_size(10).text_color(C.muted).child(`Tall grass ${wild.length}/${WILD_MAX}`))
           .child(h_flex().gap(2).items_center()
-            .children([1, 2, 3].map(n => div().w(9).h(3.5).rounded(1.5)
+            .children([1, 2, 3].map(n => div().w(8).h(3).rounded(1.5)
               .bg((lead.weak ?? 0) >= n ? C.gold : C.line))))))
-      .child(h_flex().id("hud-wild-catch").h(28).px(9).gap(5).flex_none().items_center().rounded(5)
-        .bg(C.lcd).border_1().border_color(C.crimsonDeep).border_b(2)
-        .text_size(11.5).font_semibold().text_color(C.ink)
-        .hover(s => s.bg(C.cyan))
-        .child(image(`${ART}/pokeball.svg`).size(13).flex_none())
-        .child("Catch"));
+      .child(h_flex().id("hud-wild-catch").h(24).px(8).gap(4).flex_none().items_center().rounded(4)
+        .bg(C.lcd).border_1().border_color("#9eb87e").border_b(2)
+        .font_family(PIXEL).text_size(11).line_height("11px").text_color(C.ink)
+        .hover(s => s.bg(C.cyan).border_color(C.cyan).text_color(C.ink))
+        .child(image(`${ART}/pokeball.svg`).size(11).flex_none())
+        .child("CATCH"));
   }
 
-  // Compact Agent Signal Card for blocked/done agents
+  // Frameless Agent Signal item for blocked/done agents inside Herdr's floating frame
   agentCard(a) {
     const blocked = a.status === "blocked";
     const accent = blocked ? C.ledRed : C.ledGreen;
     const pet = mascotOf(a.space_name);
     const pic = this.icon(a.program);
-    return h_flex().id(`al-${a.address}`).h(64).px(10).py(5).gap(9).items_center().flex_none()
-      .rounded(8).bg(C.screenDeep).border_1().border_color(accent + "88").border_l(3)
-      .child(div().relative().size(40).flex_none().rounded(6).bg(C.panel).border_1().border_color(C.line)
+    return h_flex().id(`al-${a.address}`).h(48).px(5).gap(8).items_center().flex_none()
+      .child(div().w(3).h(36).flex_none().rounded(1.5).bg(accent))
+      .child(div().relative().size(34).flex_none().rounded(5).bg(C.panel).border_1().border_color(blocked ? C.ledRed + "88" : C.line)
         .flex().items_center().justify_center().overflow_hidden()
-        .when(Boolean(pet), el => el.child(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(pet) ? "shiny/" : ""}${pet}.png`).size(44).flex_none()))
+        .when(Boolean(pet), el => el.child(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(pet) ? "shiny/" : ""}${pet}.png`).size(38).flex_none()))
         .when(!pet && Boolean(pic), el => el.child(pic))
-        .child(div().absolute().top(2).right(2).size(7).rounded(4).bg(accent)
+        .child(div().absolute().top(2).right(2).size(6).rounded(3).bg(accent)
           .when(blocked, el => el.loop("opacity", { from: 0.35, to: 1, period: 800 }))))
-      .child(v_flex().min_w(0).max_w(210).gap(3)
+      .child(v_flex().min_w(0).max_w(200).gap(2)
         .child(h_flex().gap(5).items_center()
-          .child(div().truncate().font_family(PIXEL).text_size(13).line_height("13px").text_color(C.cream)
+          .child(div().truncate().font_family(PIXEL).text_size(12.5).line_height("13px").text_color(C.cream)
             .child((a.program?.name ?? a.app ?? "agent").toUpperCase()))
-          .child(div().px(4).py(0.5).rounded(3).bg(blocked ? "#3d121d" : "#123322")
-            .text_size(9.5).font_semibold().text_color(blocked ? C.ledAmber : C.ledGreen)
+          .child(div().px(4).py(0.5).rounded(2.5).bg(blocked ? "#3d121d" : "#123322")
+            .border_1().border_color(blocked ? C.ledRed + "88" : C.ledGreen + "66")
+            .text_size(9).font_semibold().text_color(blocked ? C.ledAmber : C.ledGreen)
             .child(blocked ? "NEEDS YOU" : "DONE")))
-        .child(div().truncate().text_size(10.5).text_color(C.muted).child(`${a.space_name} / ${a.tab_name}`))
+        .child(div().truncate().text_size(10).text_color(C.muted).child(`${a.space_name} / ${a.tab_name}`))
         .child(h_flex().gap(4)
           .child(this.button(`al-j-${a.address}`, "Jump", () => {
+            showWorkspaceScreen();
             run("agent.focus", { terminal: a.address });
             run("pane.focus", { terminal: a.address });
           }, true))
-          .child(this.button(`al-p-${a.address}`, "Peek", () => run("terminal.peek", { terminal: a.address })))
+          .child(this.button(`al-p-${a.address}`, "Peek", () => { showWorkspaceScreen(); run("terminal.peek", { terminal: a.address }); }))
           .child(this.button(`al-n-${a.address}`, a.pinned ? "Unpin" : "Pin",
             () => run("terminal.pin", { terminal: a.address, pinned: !a.pinned })))));
   }
 
-  // Ultra-compact tucked pill when the user minimizes the HUD
+  // Frameless compact indicator inside Herdr's floating frame when minimized
   tuckedPill(list, wild) {
     const blockedCount = list.filter(a => a.status === "blocked").length;
     const doneCount = list.filter(a => a.status === "done").length;
-    return h_flex().id("hud-expand").h(32).px(9).gap(8).items_center().rounded(16)
-      .bg(C.screenDeep).border_1().border_color(C.crimson).cursor_pointer()
+    return h_flex().id("hud-expand").h(22).px(6).gap(7).items_center().rounded(4)
+      .cursor_pointer()
       .tooltip("Expand Kanto Field HUD")
-      .hover(s => s.bg(C.panel).border_color(C.cyan))
+      .hover(s => s.bg(C.panel))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { cx.stop_propagation(); this.tucked = false; cx.notify(); })
       .when(wild.length > 0, el => el.child(h_flex().gap(4).items_center()
-        .child(image(`${ART}/pokeball.svg`).size(14).flex_none())
-        .child(div().font_family(PIXEL).text_size(12).text_color(C.gold).child(`${wild.length}`))))
+        .child(image(`${ART}/pokeball.svg`).size(13).flex_none())
+        .child(div().font_family(PIXEL).text_size(11.5).text_color(C.gold).child(`${wild.length}`))))
       .when(blockedCount > 0, el => el.child(h_flex().gap(4).items_center()
-        .child(div().size(7).rounded(4).bg(C.ledRed).loop("opacity", { from: 0.35, to: 1, period: 800 }))
-        .child(div().font_family(PIXEL).text_size(12).text_color(C.ledAmber).child(`${blockedCount}`))))
+        .child(div().size(6).rounded(3).bg(C.ledRed).loop("opacity", { from: 0.35, to: 1, period: 800 }))
+        .child(div().font_family(PIXEL).text_size(11.5).text_color(C.ledAmber).child(`${blockedCount}`))))
       .when(doneCount > 0, el => el.child(h_flex().gap(4).items_center()
-        .child(div().size(7).rounded(4).bg(C.ledGreen))
-        .child(div().font_family(PIXEL).text_size(12).text_color(C.ledGreen).child(`${doneCount}`))));
+        .child(div().size(6).rounded(3).bg(C.ledGreen))
+        .child(div().font_family(PIXEL).text_size(11.5).text_color(C.ledGreen).child(`${doneCount}`))));
   }
 
   render() {
+    // Hide Field HUD when an embedded Silph OS screen (Trainer, Collection, Encounter) is open
+    // so it never overlaps those screens; the bottom hardware deck remains visible at all times.
+    if (activeScreen() !== "work-body") return div();
+
     const list = needy();
     const wild = wildQueue();
     // Auto-untuck whenever a brand new wild Pokemon arrives
@@ -246,26 +271,33 @@ export default class PokedexAlerts extends View {
     const shownAgents = list.slice(0, vertical ? 4 : 2);
     const moreAgents = list.length - shownAgents.length;
 
-    const tuckBtn = div().id("hud-tuck").size(22).flex_none().flex().items_center().justify_center()
-      .rounded(5).bg(C.key).border_1().border_color(C.keyEdge).text_size(12).font_semibold().text_color(C.muted)
+    const sep = () => vertical ? div().h(1).w_full().bg(C.line) : div().w(1).h(32).bg(C.line);
+    const items = [];
+    if (wild.length > 0) items.push(this.wildCard(wild));
+    for (const a of shownAgents) {
+      if (items.length > 0) items.push(sep());
+      items.push(this.agentCard(a));
+    }
+
+    const tuckBtn = div().id("hud-tuck").size(20).flex_none().flex().items_center().justify_center()
+      .rounded(4).bg(C.panel).border_1().border_color(C.line).text_size(11).font_semibold().text_color(C.muted)
       .cursor_pointer().tooltip("Minimize HUD to compact pill")
-      .hover(s => s.bg(C.keyHi).border_color(C.cyan).text_color(C.cream))
+      .hover(s => s.bg(C.raised).border_color(C.cyan).text_color(C.cream))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { cx.stop_propagation(); this.tucked = true; cx.notify(); })
       .child("\u2212");
 
-    return wrap().id("pokedex-alerts").px(6).gap(6).items_center().font_family("Geist")
-      .when(wild.length > 0, el => el.child(this.wildCard(wild)))
-      .children(shownAgents.map(a => this.agentCard(a)))
-      .when(moreAgents > 0, el => el.child(div().id("hud-more").px(7).h(26).flex().items_center().rounded(5)
-        .bg(C.panel).border_1().border_color(C.line).font_family(PIXEL).text_size(11).text_color(C.cream)
+    return wrap().id("pokedex-alerts").px(4).gap(6).items_center().font_family("Geist")
+      .children(items)
+      .when(moreAgents > 0, el => el.child(div().id("hud-more").px(6).h(22).flex().items_center().rounded(4)
+        .bg(C.panel).border_1().border_color(C.line).font_family(PIXEL).text_size(10.5).text_color(C.cream)
         .cursor_pointer().tooltip("Jump to next alert")
         .hover(s => s.border_color(C.cyan))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => {
           cx.stop_propagation();
           const next = list[shownAgents.length];
-          if (next) { run("agent.focus", { terminal: next.address }); run("pane.focus", { terminal: next.address }); }
+          if (next) { showWorkspaceScreen(); run("agent.focus", { terminal: next.address }); run("pane.focus", { terminal: next.address }); }
         })
         .child(`+${moreAgents}`)))
       .child(tuckBtn);

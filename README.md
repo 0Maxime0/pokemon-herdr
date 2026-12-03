@@ -64,7 +64,9 @@ Every finished task has a **15% chance** of a wild Pokémon. It hides in the **t
 
 Nothing pops up by itself (unless you ask for it, see Settings). The status bar shows **Tall grass 3/5**; click it to open the encounter, pick which Pokémon to throw at, and go.
 
-![A wild Charizard appeared, over the workspace](docs/wild-encounter.png)
+![Wild Articuno encounter in the battle screen with hero-scale sprites, Tall Grass Radar and Ball Belt](docs/wild-encounter.png)
+
+[Watch the Wild Encounter battle showcase video](docs/encounter-showcase.mp4)
 
 - You get **3 free Poké Balls** per encounter, then any Poké Balls in your bag. Great Balls (×1.5) and Ultra Balls (×2) come from the bag too.
 - Base catch odds: **60%** for most, **35%** for final evolutions and for legendaries, which come from milestones (a bird for three weekly quests in a row, Mewtwo for the Champion, Mew after the other 150) and wait until caught. 40% of wild Pokémon are species you don't have yet.

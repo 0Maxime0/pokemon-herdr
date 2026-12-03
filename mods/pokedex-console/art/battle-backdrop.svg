@@ -16,8 +16,6 @@
   <!-- Horizon tall grass silhouette ridge -->
   <path d="M0 218 L18 202 L30 214 L46 196 L60 215 L78 200 L92 216 L112 198 L128 214 L148 202 L164 218 L200 218 L216 203 L230 215 L246 199 L262 218 L360 218 L376 204 L390 216 L408 197 L424 215 L442 201 L458 218 L510 218 L526 202 L542 215 L560 198 L576 216 L594 203 L612 218 L640 218 L640 226 L0 226 Z" fill="#b6d291" opacity="0.72"/>
   <line x1="0" y1="220" x2="640" y2="220" stroke="#9ebc78" stroke-width="2"/>
-  <!-- Tactical diagonal sightline between player lead and wild target -->
-  <line x1="128" y1="336" x2="478" y2="146" stroke="#173026" stroke-width="1.5" stroke-dasharray="6 8" opacity="0.14"/>
   <!-- Subtle tactical corner calibration ticks -->
   <line x1="20" y1="20" x2="44" y2="20" stroke="#173026" stroke-width="2" opacity="0.18"/>
   <line x1="20" y1="20" x2="20" y2="44" stroke="#173026" stroke-width="2" opacity="0.18"/>

@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, focused, props, run, spaces, shared, setShared, openOverlay, exec, theme, nextCommand, notify, window, layout, settings } from "herdr";
+import { agents, focused, props, run, spaces, shared, setShared, openOverlay, exec, theme, nextCommand, notify, window, layout, settings, checking } from "herdr";
 import { game, trainerLevel, options, BADGES, CAUGHT, ALERTS, ENCOUNTER_MS, WILD_MAX, STREAK_NEED } from "./game.js";
 import { call, streakNow, weekNow, rulesMismatch } from "./server.js";
 
@@ -35,6 +35,31 @@ const ALERT_TIP = {
 };
 const setOption = (key, value) => call("setOption", key, value)
   .catch((error) => notify({ title: "Pokedex option not saved", body: error.message, level: "error" }));
+// The daily recap (pokedex-trainer with {recap: day}): the last day with a finished turn, opened once on
+// the first look of a new day, and any time with the `recap` command.
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const lastWorkDay = (today) => Object.keys(game().stats?.days ?? {}).filter((k) => k < today && game().stats.days[k].turns > 0).sort().pop() ?? null;
+const openRecap = (day) => openOverlay({ mod: "pokedex-trainer", kind: "dialog", width: 520, height: 470, props: { recap: day } });
+function dailyRecap() {
+  const today = dayKey(new Date());
+  if (window()?.visible === false || localStorage.getItem("recapChecked") === today) return;
+  if (!game().stats?.days || !Object.keys(game().stats.days).length) return;
+  localStorage.setItem("recapChecked", today);
+  const day = lastWorkDay(today);
+  if (!day || localStorage.getItem("recapShown") === day) return;
+  localStorage.setItem("recapShown", day);
+  openRecap(day);
+}
+// Debug: `spawn-wild` (any non-legendary) or `spawn-wild-N` puts a wild Pokemon in the tall grass and opens
+// the encounter. The server refuses it unless it was started with POKEDEX_DEBUG=1.
+const LEGENDS = [144, 145, 146, 150, 151];
+function spawnWild(c) {
+  let id = Number(c.slice("spawn-wild-".length));
+  if (c === "spawn-wild") do id = 1 + Math.floor(Math.random() * 151); while (LEGENDS.includes(id));
+  call("spawnWild", id)
+    .then(() => { setShared("pokedex.encounter.req", { seq: Date.now() }); run("layout.select", { stack: "screen", child: "encounter-screen" }); })
+    .catch((error) => notify({ title: "No wild Pokemon spawned", body: error.message, level: "error" }));
+}
 
 // Kanto MK-I Gen 1 Pokedex hardware palette
 const C = {
@@ -80,11 +105,18 @@ export default class PokedexConsole extends View {
     if (props()?.role === "status") {
       cx.timer.every(5000, (cx) => this.refreshGit(cx));
       this.refreshGit(cx);
+      if (!checking()) cx.timer.every(60000, () => dailyRecap());
     }
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
         if (COMMANDS[c]) setOption(...COMMANDS[c]);
+        else if (/^spawn-wild(-\d+)?$/.test(c)) { if (props()?.role === "status") spawnWild(c); }
+        else if (c === "recap") {
+          const day = props()?.role === "status" && lastWorkDay(dayKey(new Date()));
+          if (day) openRecap(day);
+          else if (props()?.role === "status") notify({ title: "No recap yet", body: "Finish an agent turn today and the recap shows it tomorrow.", level: "info" });
+        }
         else console.log(`pokedex-console: unknown command ${c}`);
         cx.notify();
       }

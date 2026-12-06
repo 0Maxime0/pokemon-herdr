@@ -3,6 +3,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { shared, setShared, props, closeOverlay, openOverlay, settings, run } from "herdr";
 import { call, shareOnX, questsNow, streakNow, weekNow, gymNow } from "./server.js";
 import { game, BADGES, MEDALS, GYMS, ITEMS, CAUGHT, GIFTS, STARTERS, DAYCARE, PARTY_MAX, TIERS, TUTORIAL, STREAK_NEED, progress, partyOf, itemsFor, trainerLevel, nameOf } from "./game.js";
+import { recapView } from "./recap.js";
 
 // Silph OS integrated Indigo League Trainer License palette (native screen inside the Kanto MK-I Pokedex hardware)
 const C = {
@@ -63,7 +64,7 @@ export default class PokedexTrainer extends View {
     this.width = 1080;
     this.message = "";
     this.lastReqSeq = 0;
-    call("seen", "trainer").catch(() => {});
+    if (!props()?.recap) call("seen", "trainer").catch(() => {});
   }
 
   closeScreen() {
@@ -502,6 +503,11 @@ export default class PokedexTrainer extends View {
 
   render(cx) {
     const g = game();
+    if (props()?.recap) {
+      return div().id("pokedex-recap").size_full().track_focus(this.handle)
+        .on_key_down((e, cx) => { if (e.keystroke === "escape") { this.closeScreen(); cx.stop_propagation(); } })
+        .child(recapView(g, props().recap, () => this.closeScreen()));
+    }
     const caught = shared(CAUGHT) ?? [];
     const party = partyOf(g);
     const overlay = props()?.overlay;

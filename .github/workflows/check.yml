@@ -15,3 +15,29 @@ jobs:
           path: pokedex-agents-server
       - name: game.js, pokemon.js and server.js copies match
         run: POKEDEX_SERVER_DIR=pokedex-agents-server scripts/sync-game.sh --check
+
+  # The rules every mod copies (game.js, pokemon.js) are tested in their own repo: run those tests here
+  # too, so a change on either side shows up on this repo's PRs.
+  rules-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: anthonymq/pokedex-agents-server
+      - uses: oven-sh/setup-bun@v2
+      - name: bun test
+        run: bun test
+
+  # Herdr only reports a syntax error when it loads a mod: parse every mod file here first.
+  mods-parse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: every mod's JavaScript parses
+        run: |
+          status=0
+          for f in mods/*/*.js; do
+            bun build "$f" --no-bundle --outdir "$RUNNER_TEMP/parse" > /dev/null || { echo "::error file=$f::does not parse"; status=1; }
+          done
+          exit $status

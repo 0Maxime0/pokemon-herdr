@@ -17,7 +17,13 @@ const ART = "mods/pokedex-console/art";
 const MAX_CATCHES = 6;
 
 export const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const dateOf = (key) => { const [y, m, d] = key.split("-").map(Number); return new Date(y, m - 1, d); };
+// Spelled out by hand: Herdr's JavaScript ignores toLocaleDateString's options.
+const WEEKDAYS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+const MONTHS = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
+const spelled = (key) => { const [y, m, d] = key.split("-").map(Number); return `${WEEKDAYS[new Date(y, m - 1, d).getDay()]} ${d} ${MONTHS[m - 1]}`; };
+// PokeAPI sprites carry a wide transparent margin: draw them larger than their box and let it crop.
+const art = (id, shiny, box) => div().size(box).flex_none().overflow_hidden().flex().items_center().justify_center()
+  .child(image(`mods/pokedex-agents/pokemon/${shiny ? "shiny/" : ""}${id}.png`).size(Math.round(box * 1.6)).flex_none());
 
 function hours(ms) {
   const m = Math.round((ms ?? 0) / 60000);
@@ -40,7 +46,6 @@ export function recapView(g, key, close) {
   const caught = Object.entries(g.dex ?? {}).filter(([, e]) => e?.at && dayKey(new Date(e.at)) === key).map(([id]) => Number(id));
   const lead = partyOf(g)[0];
   const streak = streakNow(g);
-  const when = dateOf(key).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const results = [d.commit && `${d.commit} commit${d.commit > 1 ? "s" : ""}`, d.green && `${d.green} green run${d.green > 1 ? "s" : ""}`,
     d.merged && `${d.merged} merge${d.merged > 1 ? "s" : ""}`].filter(Boolean).join(" \u00b7 ");
   const wild = [`${d.seen} seen`, `${d.caught} caught`, d.fled && `${d.fled} fled`].filter(Boolean).join(" \u00b7 ");
@@ -52,7 +57,7 @@ export function recapView(g, key, close) {
       .child(image(`${ART}/pokeball.svg`).size(16).flex_none())
       .child(v_flex().flex_1().min_w(0).gap(1)
         .child(div().truncate().font_family(PIXEL).text_size(17).line_height("17px").child("TRAINER'S LOG"))
-        .child(div().truncate().text_size(10).font_semibold().text_color(C.muted).child(when.toUpperCase())))
+        .child(div().truncate().text_size(10).font_semibold().text_color(C.muted).child(spelled(key))))
       .child(div().id("recap-close").size(26).flex_none().flex().items_center().justify_center().rounded(4)
         .bg(C.panel).border_1().border_color(C.line).cursor_pointer().tooltip("Close (Esc)")
         .hover((el) => el.bg(C.crimson).border_color(C.crimsonHi))
@@ -71,7 +76,7 @@ export function recapView(g, key, close) {
       .when(Boolean(lead), (el) => {
         const { into } = progress(lead.xp);
         return el.child(h_flex().flex_none().p(8).gap(10).items_center().rounded(6).bg(C.panel).border_1().border_color(C.line)
-          .child(image(`mods/pokedex-agents/pokemon/${shiny.includes(lead.id) ? "shiny/" : ""}${lead.id}.png`).size(44).flex_none())
+          .child(art(lead.id, shiny.includes(lead.id), 48))
           .child(v_flex().flex_1().min_w(0).gap(4)
             .child(h_flex().gap(6).items_center()
               .child(div().font_family(PIXEL).text_size(13).child(nameOf(lead.id).toUpperCase()))
@@ -82,7 +87,7 @@ export function recapView(g, key, close) {
       .child(div().flex_none().font_family(PIXEL).text_size(12).text_color(C.lcd).child(caught.length ? "NEW IN THE POKEDEX" : "NO NEW CATCHES"))
       .when(caught.length > 0, (el) => el.child(h_flex().flex_none().gap(6).children(caught.slice(0, MAX_CATCHES).map((id) =>
         v_flex().w(58).py(4).flex_none().items_center().gap(1).rounded(5).bg(C.screen).border_1().border_color(shiny.includes(id) ? C.gold : C.line)
-          .child(image(`mods/pokedex-agents/pokemon/${shiny.includes(id) ? "shiny/" : ""}${id}.png`).size(34))
+          .child(art(id, shiny.includes(id), 40))
           .child(div().max_w_full().truncate().text_size(9).font_semibold().child(nameOf(id)))))
         .when(caught.length > MAX_CATCHES, (row) => row.child(div().text_size(11).text_color(C.muted).child(`+${caught.length - MAX_CATCHES}`))))));
 }

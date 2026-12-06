@@ -39,7 +39,7 @@ const setOption = (key, value) => call("setOption", key, value)
 // the first look of a new day, and any time with the `recap` command.
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const lastWorkDay = (today) => Object.keys(game().stats?.days ?? {}).filter((k) => k < today && game().stats.days[k].turns > 0).sort().pop() ?? null;
-const openRecap = (day) => openOverlay({ mod: "pokedex-trainer", kind: "dialog", width: 520, height: 470, props: { recap: day } });
+const openRecap = (day) => openOverlay({ mod: "pokedex-trainer", kind: "dialog", width: 520, height: 440, props: { recap: day } });
 function dailyRecap() {
   const today = dayKey(new Date());
   if (window()?.visible === false || localStorage.getItem("recapChecked") === today) return;

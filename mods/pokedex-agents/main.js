@@ -11,6 +11,7 @@ import { LANES, EVERY_MS, LaneWatch, laneOf, laneName } from "./lanes.js";
 import { HOUSING, HOUSING_DARK, EDGE, KEY, KEY_HOVER, KEY_EDGE, LCD, LCD_HI, LCD_STRIP, SCREEN, SCREEN_DEEP, SCREEN_PANEL, SCREEN_RAISED, SCREEN_LINE, CYAN, CREAM, CREAM_SOFT, LED_RED, LED_AMBER, LED_GREEN, GOLD, ART, INK, LABEL, PX, sprite, machineChip, duration, statusMark } from "./look.js";
 import { openEntry, find, activeScreen, showWorkspaceScreen, openCollection, toggleSidebar } from "./screens.js";
 import { POKEMON, projectOf, savedOf, projectPet, projectIcon, agentSprite, dexNumber, chooseMascot, SPACE_KEYS } from "./project.js";
+import { FrameSprite, animated } from "./frames.js";
 import { FAINT, partyOf, partyStatus, partyWord, laneRows, crewOf, partyMark, partyRow, partyLines, partyMenu } from "./party.js";
 
 const BUILD = Math.random(); // module code runs once per source version
@@ -78,8 +79,8 @@ function programName(a) {
   return unknown && a.app ? a.app : p?.name ?? a.app ?? "";
 }
 
-function petScene(a) {
-  const pet = agentSprite(a, SPRITE, 3);
+function petScene(a, anim = null) {
+  const pet = agentSprite(a, SPRITE, 3, anim);
   const mark = { idle: "z", blocked: "!", done: "\u2726" }[a.status];
   return div().id(`pet-${a.address}`).relative().size(SCENE).flex_none()
     .flex().items_center().justify_center().overflow_hidden()
@@ -553,10 +554,43 @@ export default class Agents extends View {
     return div().flex_none().font_family(PX).text_size(15).line_height("15px").text_color(ink).child(glyph);
   }
 
+  // The frame-by-frame sprite (frames.js) of a working agent drawn at `size`, or null (a hop instead) until
+  // syncAnims has made it: an entity can't be created while rendering. Shinies have no frames.
+  animFor(a, size) {
+    if (a.status !== "working") return null;
+    const id = POKEMON[projectPet(a)];
+    if (!animated(id) || (shared("pokedex.game")?.shiny ?? []).includes(id)) return null;
+    this.wantAnims.set(a.address, { id, size });
+    const have = this.anims.get(a.address);
+    return have && have.id === id && have.size === size ? have.entity : null;
+  }
+
+  // After a render: right after it, makes the sprites it asked for, updates changed ones and releases the
+  // ones it no longer drew, then draws again.
+  syncAnims(cx) {
+    const fits = (want) => want.size === this.anims.size
+      && [...want].every(([k, w]) => this.anims.get(k)?.id === w.id && this.anims.get(k)?.size === w.size);
+    if (this.animsQueued || fits(this.wantAnims)) return;
+    this.animsQueued = true;
+    cx.timer.after(0, (cx) => {
+      this.animsQueued = false;
+      const want = this.wantAnims;
+      for (const [k, h] of this.anims) if (!want.has(k)) { h.entity.release(); this.anims.delete(k); }
+      for (const [k, w] of want) {
+        const h = this.anims.get(k);
+        if (!h) this.anims.set(k, { ...w, entity: cx.new(FrameSprite, w) });
+        else if (h.id !== w.id || h.size !== w.size) { h.entity.set_props(w); Object.assign(h, w); }
+      }
+      cx.notify();
+    });
+  }
+
   render(cx) {
     const t = theme();
     if (props()?.sortMenu) return this.sortMenu(t);
     if (props()?.party) return partyMenu();
+    this.anims ??= new Map();
+    this.wantAnims = new Map();
     const rootLayout = layout();
     const sidebarPx = find(rootLayout?.root ?? rootLayout, "sidebar")?.size?.px;
     const w = Number.isFinite(sidebarPx) ? sidebarPx : ((this.width ?? 308) / (Number(settings().zoom) || 1));
@@ -742,7 +776,7 @@ export default class Agents extends View {
           cx.notify();
         })
         .on_click((_e, cx) => this.go(a, cx))
-        .child(petScene(a))
+        .child(petScene(a, this.animFor(a, SPRITE)))
         .child(v_flex().flex_1().min_w(0).gap(2)
           .child(h_flex().h(18).px(4).gap(4).items_center().rounded(3).when(on, el => el.bg(SCREEN))
             .child(div().flex_1().min_w(0).truncate().font_family(PX).text_size(15).line_height("15px").text_color(on ? LCD : SCREEN).child(name))
@@ -847,7 +881,7 @@ export default class Agents extends View {
         // Recessed sprite display bay with subtle Pokeball watermark
         .child(div().relative().w_full().h(58).flex_none().overflow_hidden().flex().items_center().justify_center()
           .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(44).opacity(0.95))
-          .child(agentSprite(a, 74, 4))
+          .child(agentSprite(a, 74, 4, this.animFor(a, 74)))
           .when(active.length > 0, (el) => el.child(partyStack(a, active, 20, 4))))
         // Nameplate strip along bottom edge
         .child(h_flex().w_full().h(17).px(4).justify_center().items_center()
@@ -878,7 +912,7 @@ export default class Agents extends View {
           })
           .flex().items_center().justify_center()
           .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(34).opacity(0.9))
-          .child(agentSprite(a, 46, 2.5))
+          .child(agentSprite(a, 46, 2.5, this.animFor(a, 46)))
           .child(div().absolute().top(2).right(2).child(statusMark(a, true))));
     };
 
@@ -899,7 +933,7 @@ export default class Agents extends View {
         .child(div().h(2).w_full().flex_none().bg(on ? CYAN : a.status === "blocked" ? LED_RED : LCD_HI))
         .child(div().relative().w_full().h(40).flex_none().overflow_hidden().flex().items_center().justify_center()
           .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(32).opacity(0.9))
-          .child(agentSprite(a, 48, 2.5))
+          .child(agentSprite(a, 48, 2.5, this.animFor(a, 48)))
           .when(active.length > 0, (el) => el.child(partyStack(a, active, 15, 2))))
         .child(h_flex().w_full().h(15).px(3).justify_center().items_center()
           .bg(on ? SCREEN : LCD_STRIP).border_t(1).border_color(on ? SCREEN : SCREEN + "2a")
@@ -976,6 +1010,7 @@ export default class Agents extends View {
         ? grid(list)
         : groups.flatMap((g) => [header(g), ...(!isSlim && g.id === IDLE && idleMini ? miniGrid(g.members)
           : this.folded.has(g.id) ? [] : (isSlim || viewOf() === "tiles") ? grid(g.members) : g.members.flatMap(withKids))]);
+    this.syncAnims(cx);
 
     return v_flex()
       .id("ag-root")

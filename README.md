@@ -204,7 +204,7 @@ Also: the blue lens opens the command palette, a Pokémon portrait changes that 
 - **151 Gen 1 sprites and names**, pixel fonts with their license notices, and short original chiptune jingles for evolutions and badges (silent when Herdr's sounds are off).
 - **`programs.json`** with OMP and OMO launcher entries and their icon.
 
-Each Pokémon follows its project: the space's git repo, kept per space, so two spaces with the same name (two worktrees, say) stay two projects. A working agent's Pokémon hops, landing with a squash; one that needs you pulses.
+Each Pokémon follows its project: the space's git repo, kept per space, so two spaces with the same name (two worktrees, say) stay two projects. A working agent's Pokémon is animated, frame by frame from the Black/White sprites (a shiny one, which has no frames here, hops instead); one that needs you pulses.
 
 Herdr's shipped `files`, `changes`, `menu`, `new-menu`, `worktree` and
 `workspace-chrome` mods remain dependencies supplied by Herdr.

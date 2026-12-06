@@ -17,4 +17,8 @@ that license to separately licensed font files, Pokemon artwork or trademarks.
 - Pokemon sprites were inherited unchanged from the existing personal
   layout. The shiny sprites in `mods/pokedex-agents/pokemon/shiny/` are the
   PokeAPI sprites repository's `sprites/pokemon/shiny/<id>.png`, unchanged.
+  The animation frames in `mods/pokedex-agents/pokemon/anim/<id>/` were cut by
+  `scripts/anim-frames.py` from the same repository's
+  `sprites/pokemon/versions/generation-v/black-white/animated/<id>.gif`
+  (up to 12 frames each, cropped and scaled 2x).
   This package does not grant rights to Pokemon artwork or names.

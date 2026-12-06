@@ -46,8 +46,9 @@ export function hopping(a, size, lift) {
     .loop("top", { from: 0, to: -lift, period: HOP_MS })
     .child(div().w(size).loop("height", { from: Math.round(size * 0.84), to: size, period: HOP_MS }).child(projectIcon(a, size, true)));
 }
-// Every sprite of an agent: hopping while it works, pulsing while it needs the person.
-export const agentSprite = (a, size, lift) => (a.status === "working" ? hopping(a, size, lift)
+// Every sprite of an agent: while it works, its animation frames (`anim`, a FrameSprite entity from
+// frames.js) or else a hop; pulsing while it needs the person.
+export const agentSprite = (a, size, lift, anim = null) => (a.status === "working" ? (anim ? div().relative().flex_none().child(anim) : hopping(a, size, lift))
   : div().relative().flex_none().child(projectIcon(a, size)).when(a.status === "blocked", (el) => el.loop("opacity", { from: 0.55, to: 1, period: 800 })));
 export const dexNumber = (a) => String(POKEMON[projectPet(a)]).padStart(3, "0");
 // Opens the collection to pick the project's mascot from the person's catches.

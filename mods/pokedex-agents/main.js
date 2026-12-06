@@ -4,7 +4,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, layout, settings, exec, hc, checking, window } from "herdr";
-import { game, projectKey, projectLabel, savedKey, defaultPartner, PROJECTS } from "./game.js";
+import { game, projectKey, defaultPartner, PROJECTS, KEYS } from "./game.js";
 import { send, mirror } from "./server.js";
 import { OmoParty, OMO, speciesOf } from "./omo.js";
 import { LANES, EVERY_MS, LaneWatch, laneOf, laneName, laneSpecies, withLanes } from "./lanes.js";
@@ -189,24 +189,49 @@ function duration(ms) {
 
 const LEGACY_POKEMON = [1, 4, 7, 10, 16, 25, 35, 39, 52, 54, 60, 63, 74, 77, 79, 92, 104, 113, 133, 147, 152, 155, 158, 175, 179, 194, 200, 216, 220, 231, 252, 255, 258, 280, 300, 311, 312, 393, 390, 387];
 const POKEMON = Array.from({ length: 151 }, (_, i) => i + 1);
-function projectPet(name) {
-  const selected = shared("pokedex.partners")?.[savedKey(name)];
+
+// An agent's project: its space's repo root (machine-qualified for a remote space) once resolveProjects
+// found it, else the space name. Kept by space id, since two spaces can share a name (two worktrees,
+// two unnamed spaces in folders with the same name); loaded from localStorage in init.
+let spaceKeys = {};
+const projectOf = (a) => spaceKeys[a.space] ?? projectKey(a.space_name);
+// The project's key in the save (a hash), as the server reported it.
+const savedOf = (a) => shared(KEYS)?.[projectOf(a)] ?? projectOf(a);
+
+function projectPet(a) {
+  const name = a.space_name;
+  const selected = shared("pokedex.partners")?.[savedOf(a)];
   if (Number.isInteger(selected) && selected >= 1 && selected <= 151) return selected - 1;
   let hash = 2166136261;
-  for (const c of name || "?") hash = Math.imul(hash ^ c.codePointAt(0), 16777619);
+  for (const c of spaceKeys[a.space] ?? (name || "?")) hash = Math.imul(hash ^ c.codePointAt(0), 16777619);
   const legacy = LEGACY_POKEMON[((hash >>> 0) + (shared("retro-pokemon.steps")?.[name] ?? 0)) % LEGACY_POKEMON.length];
   return defaultPartner(legacy <= 151 ? legacy : (hash >>> 0) % 151 + 1) - 1;
 }
 
-function projectIcon(name, size) {
-  const id = POKEMON[projectPet(name)];
-  const sprite = image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(id) ? "shiny/" : ""}${id}.png`).w(size).h(size).flex_none();
+// `fill`: the sprite fills its parent instead of taking `size`, so a parent can squash it.
+function projectIcon(a, size, fill = false) {
+  const id = POKEMON[projectPet(a)];
+  const sized = (el) => (fill ? el.size_full() : el.w(size).h(size).flex_none());
+  const sprite = sized(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(id) ? "shiny/" : ""}${id}.png`));
   if (!game().shiny.includes(id)) return sprite;
-  return div().relative().w(size).h(size).flex_none().child(sprite)
+  return sized(div().relative()).child(sprite)
     .child(div().absolute().top(0).right(0).text_size(Math.max(9, Math.round(size / 4))).font_bold().text_color(GOLD)
       .child("\u2726").loop("opacity", { from: 0.3, to: 1, period: 1400 }));
 }
-const dexNumber = (name) => String(POKEMON[projectPet(name)]).padStart(3, "0");
+// A working agent's Pokemon hops, natively (Herdr has no GIFs): it rises `lift` px and lands squashed,
+// both loops sharing one period so the squash comes at the landing.
+const HOP_MS = 700;
+function hopping(a, size, lift) {
+  return div().relative().flex_none().w(size).h(size).flex().flex_col().justify_end().items_center()
+    .loop("top", { from: 0, to: -lift, period: HOP_MS })
+    .child(div().w(size).loop("height", { from: Math.round(size * 0.84), to: size, period: HOP_MS }).child(projectIcon(a, size, true)));
+}
+// Every sprite of an agent: hopping while it works, pulsing while it needs the person.
+const agentSprite = (a, size, lift) => (a.status === "working" ? hopping(a, size, lift)
+  : div().relative().flex_none().child(projectIcon(a, size)).when(a.status === "blocked", (el) => el.loop("opacity", { from: 0.55, to: 1, period: 800 })));
+const dexNumber = (a) => String(POKEMON[projectPet(a)]).padStart(3, "0");
+// Opens the collection to pick the project's mascot from the person's catches.
+const chooseMascot = (a) => openCollection({ mode: "mascot", project: projectOf(a), label: a.space_name, partner: POKEMON[projectPet(a)] });
 
 function programIcon(p, size, color) {
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
@@ -219,21 +244,19 @@ function programName(a) {
 }
 
 function petScene(a) {
-  const pet = div().relative().child(projectIcon(a.space_name, SPRITE));
-  if (a.status === "working") pet.loop("top", { from: 0, to: -3, period: 1000 });
-  if (a.status === "blocked") pet.loop("opacity", { from: 0.55, to: 1, period: 800 });
+  const pet = agentSprite(a, SPRITE, 3);
   const mark = { idle: "z", blocked: "!", done: "\u2726" }[a.status];
   return div().id(`pet-${a.address}`).relative().size(SCENE).flex_none()
     .flex().items_center().justify_center().overflow_hidden()
     .bg(INK.wash).border(1.5).border_color(INK.line).rounded(4).cursor_pointer()
-    .tooltip(`No. ${dexNumber(a.space_name)} \u00b7 Click to choose this project's mascot from your catches; right-click to open the collection`)
+    .tooltip(`No. ${dexNumber(a)} \u00b7 Click to choose this project's mascot from your catches; right-click to open the collection`)
     .on_click((_e, cx) => {
       cx.stop_propagation();
-      openCollection({ mode: "mascot", project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] });
+      chooseMascot(a);
     })
     .on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation();
-      openCollection({ mode: "inspect", pokemon: POKEMON[projectPet(a.space_name)] });
+      openCollection({ mode: "inspect", pokemon: POKEMON[projectPet(a)] });
     })
     .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(38).opacity(0.65))
     .child(pet)
@@ -254,6 +277,7 @@ export default class Agents extends View {
     this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}");
     this.pendingPins = JSON.parse(localStorage.getItem("pins") ?? "[]");
     this.held = JSON.parse(localStorage.getItem("held") ?? "{}");
+    spaceKeys = JSON.parse(localStorage.getItem("spaceKeys") ?? "{}");
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
     cx.timer.every(30000, (cx) => { this.keepMirror(cx); cx.notify(); });
@@ -426,17 +450,23 @@ export default class Agents extends View {
         })));
   }
 
+  // Finds each space's repo root from its first terminal's folder, by space id. The server's own
+  // space name -> repo map (resolveProject, which also moves a mascot saved under the name) is only
+  // told about names one space has: with two, it would swing between their repos.
   resolveProjects(cx) {
     this.resolving ??= new Set();
     this.resolvedFrom ??= {};
     const known = shared(PROJECTS) ?? {};
     const allPanes = panes();
-    for (const sp of spaces()) {
-      if (!sp.name || this.resolving.has(sp.name)) continue;
+    const all = spaces();
+    const names = {};
+    for (const sp of all) names[sp.name] = (names[sp.name] ?? 0) + 1;
+    for (const sp of all) {
+      if (!sp.name || this.resolving.has(sp.id)) continue;
       const tabs = new Set(sp.tabs.map((tab) => tab.id));
       const cwd = allPanes.find((p) => p.terminal && p.cwd && tabs.has(p.tab))?.cwd;
-      if (!cwd || this.resolvedFrom[sp.name] === cwd) continue;
-      this.resolving.add(sp.name);
+      if (!cwd || this.resolvedFrom[sp.id] === cwd) continue;
+      this.resolving.add(sp.id);
       cx.spawn(async () => {
         let key;
         try {
@@ -446,12 +476,18 @@ export default class Agents extends View {
           key = sp.machine ? `${sp.machine}:${root}` : root;
         } catch (error) {
           console.log(`pokedex-agents: project key for ${sp.name} not resolved: ${error}`);
-          this.resolving.delete(sp.name);
+          this.resolving.delete(sp.id);
           return;
         }
-        if (known[sp.name] !== key) await send("resolveProject", sp.name, key);
-        this.resolvedFrom[sp.name] = cwd;
-        this.resolving.delete(sp.name);
+        if (names[sp.name] === 1 && known[sp.name] !== key) await send("resolveProject", sp.name, key);
+        if (spaceKeys[sp.id] !== key) {
+          const live = new Set(spaces().map((s) => s.id));
+          spaceKeys = Object.fromEntries([...Object.entries(spaceKeys).filter(([id]) => live.has(id)), [sp.id, key]]);
+          localStorage.setItem("spaceKeys", JSON.stringify(spaceKeys));
+          cx.notify();
+        }
+        this.resolvedFrom[sp.id] = cwd;
+        this.resolving.delete(sp.id);
       });
     }
   }
@@ -461,8 +497,8 @@ export default class Agents extends View {
     const missing = {};
     for (const a of list) {
       if (!a.space_name) continue;
-      const key = projectKey(a.space_name);
-      if (partners[savedKey(a.space_name)] === undefined && missing[key] === undefined) missing[key] = POKEMON[projectPet(a.space_name)];
+      const key = projectOf(a);
+      if (partners[savedOf(a)] === undefined && missing[key] === undefined) missing[key] = POKEMON[projectPet(a)];
     }
     if (!Object.keys(missing).length) return;
     this.askedPartners ??= new Set();
@@ -480,7 +516,7 @@ export default class Agents extends View {
         const prev = this.subPrev[k.address];
         this.subPrev[k.address] = k.status;
         if (prev === "working" && (k.status === "idle" || k.status === "done")) {
-          send("subTaskFinished", projectKey(a.space_name), POKEMON[projectPet(a.space_name)]);
+          send("subTaskFinished", projectOf(a), POKEMON[projectPet(a)]);
         }
       }
     }
@@ -571,12 +607,12 @@ export default class Agents extends View {
       if (s === "working") this.turnStarted(a, prev?.s === "blocked");
       if (prev?.s === "working" && a.status === "idle") this.mark(cx, a.address, false);
       if (prev?.s === "working" && s === "idle") {
-        const project = projectKey(a.space_name);
-        const partner = POKEMON[projectPet(a.space_name)], ms = now - prev.at, app = programName(a) || null;
+        const project = projectOf(a);
+        const partner = POKEMON[projectPet(a)], ms = now - prev.at, app = programName(a) || null;
         const sent = Promise.resolve(this.heads?.[a.address]?.branch ?? null).then(branch => send("taskFinished", project, partner, ms, app, branch));
         this.turnFinished(a, project, sent, cx);
       }
-      if (prev?.s === "blocked" && a.space_name) send("unblocked", projectKey(a.space_name), now - prev.at);
+      if (prev?.s === "blocked" && a.space_name) send("unblocked", projectOf(a), now - prev.at);
       this.changed[a.address] = { s, at: now };
       dirty = true;
     }
@@ -759,7 +795,7 @@ export default class Agents extends View {
     });
   }
 
-  subRow(s, shown, compact, project) {
+  subRow(s, shown, compact, owner) {
     const k = s.t;
     const st = kidStatus(k, this.listed);
     const lane = laneOf(k);
@@ -790,7 +826,7 @@ export default class Agents extends View {
         .cursor_pointer()
         .hover((el) => el.bg(LCD_HI).border_color(on ? CYAN : SCREEN))
         .on_click(() => { showWorkspaceScreen(); this.listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : this.peek(k.address); })
-        .child(projectIcon(project, 14))
+        .child(projectIcon(owner, 14))
         .child(div().flex_1().min_w(0).truncate().text_color(on ? SCREEN : INK.soft).when(on, el => el.font_semibold()).child(lane ? laneName(lane) : k.name || k.template || k.program?.name || k.address))
         .child(this.lanes[k.address]?.lost ? this.partyMark({ lost: true }) : this.status({ status: st }, compact)));
   }
@@ -868,7 +904,7 @@ export default class Agents extends View {
       const r = row(a, i, subs, party);
       if (this.folded.has(a.address)) return [r];
       const lines = this.partyLines(party);
-      return [r, ...subs.map((s) => this.subRow(s, shown, byPriority, a.space_name)),
+      return [r, ...subs.map((s) => this.subRow(s, shown, byPriority, a)),
         ...party.map((c, j) => this.partyRow(c, a.address, lines[j]))];
     };
 
@@ -1056,12 +1092,12 @@ export default class Agents extends View {
       .on_click((_e, cx) => this.go(a, cx))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        openCollection({ mode: "mascot", project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] });
+        chooseMascot(a);
       })
       .child(div().h(2).w_full().flex_none().bg(a.focused ? CYAN : LCD_HI))
       .child(div().relative().flex_1().w_full().flex().items_center().justify_center().overflow_hidden()
         .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(32).opacity(0.8))
-        .child(projectIcon(a.space_name, 42)));
+        .child(projectIcon(a, 42)));
     const miniGrid = (members) => {
       const per = Math.max(1, Math.floor((inner + 6) / (MINI + 6)));
       const out = [];
@@ -1110,16 +1146,14 @@ export default class Agents extends View {
         .on_click((_e, cx) => this.go(a, cx))
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation();
-          openCollection({ mode: "mascot", project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] });
+          chooseMascot(a);
         })
         // Top optical accent edge (cyan laser bar when focused, crimson when blocked, soft specular highlight otherwise)
         .child(div().h(2.5).w_full().flex_none().bg(on ? CYAN : a.status === "blocked" ? LED_RED : LCD_HI))
         // Recessed sprite display bay with subtle Pokeball watermark
         .child(div().relative().w_full().h(58).flex_none().overflow_hidden().flex().items_center().justify_center()
           .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(44).opacity(0.95))
-          .child(div().relative().flex_none().child(projectIcon(a.space_name, 74))
-            .when(a.status === "working", (el) => el.loop("top", { from: 0, to: -3, period: 1000 }))
-            .when(a.status === "blocked", (el) => el.loop("opacity", { from: 0.55, to: 1, period: 800 })))
+          .child(agentSprite(a, 74, 4))
           .when(active.length > 0, (el) => el.child(partyStack(a, active, 20, 4))))
         // Nameplate strip along bottom edge
         .child(h_flex().w_full().h(17).px(4).justify_center().items_center()
@@ -1146,13 +1180,11 @@ export default class Agents extends View {
           .on_click((_e, cx) => this.go(a, cx))
           .on_mouse_down("right", (_e, cx) => {
             cx.stop_propagation();
-            openCollection({ mode: "mascot", project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] });
+            chooseMascot(a);
           })
           .flex().items_center().justify_center()
           .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(34).opacity(0.9))
-          .child(div().relative().flex_none().child(projectIcon(a.space_name, 46))
-            .when(a.status === "working", el => el.loop("top", { from: 0, to: -2.5, period: 1000 }))
-            .when(a.status === "blocked", el => el.loop("opacity", { from: 0.55, to: 1, period: 800 })))
+          .child(agentSprite(a, 46, 2.5))
           .child(div().absolute().top(2).right(2).child(this.status(a, true))));
     };
 
@@ -1168,14 +1200,12 @@ export default class Agents extends View {
         .on_click((_e, cx) => this.go(a, cx))
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation();
-          openCollection({ mode: "mascot", project: projectKey(a.space_name), label: a.space_name, partner: POKEMON[projectPet(a.space_name)] });
+          chooseMascot(a);
         })
         .child(div().h(2).w_full().flex_none().bg(on ? CYAN : a.status === "blocked" ? LED_RED : LCD_HI))
         .child(div().relative().w_full().h(40).flex_none().overflow_hidden().flex().items_center().justify_center()
           .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(32).opacity(0.9))
-          .child(div().relative().flex_none().child(projectIcon(a.space_name, 48))
-            .when(a.status === "working", el => el.loop("top", { from: 0, to: -2.5, period: 1000 }))
-            .when(a.status === "blocked", el => el.loop("opacity", { from: 0.55, to: 1, period: 800 })))
+          .child(agentSprite(a, 48, 2.5))
           .when(active.length > 0, (el) => el.child(partyStack(a, active, 15, 2))))
         .child(h_flex().w_full().h(15).px(3).justify_center().items_center()
           .bg(on ? SCREEN : LCD_STRIP).border_t(1).border_color(on ? SCREEN : SCREEN + "2a")

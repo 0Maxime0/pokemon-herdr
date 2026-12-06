@@ -6,9 +6,6 @@ import { window } from "herdr";
 import { FRAMES } from "./anim.js";
 
 const TICK_MS = 40;
-// The frames are cropped tight to the Pokemon; the static art carries a wide margin. This keeps an
-// animated Pokemon about as big as its static self in the same box.
-const FILL = 0.62;
 
 export const animated = (id) => Boolean(FRAMES[id]);
 
@@ -31,10 +28,14 @@ export class FrameSprite extends View {
     return Math.floor(Date.now() / ms) % n;
   }
 
+  // The frames are cropped tight to the Pokemon, so each is drawn at its static sprite's size, feet and
+  // center (anim.js): an animated Pokemon stands where, and as big as, its static self.
   render() {
     this.shown = this.index();
     const { id, size } = this.p;
-    return div().w(size).h(size).flex_none().flex().flex_col().justify_end().items_center()
-      .child(image(`mods/pokedex-agents/pokemon/anim/${id}/${this.shown}.png`).size(Math.round(size * FILL)).flex_none());
+    const [, , fill, feet, center] = FRAMES[id];
+    return div().w(size).h(size).flex_none().flex().flex_col().justify_end().items_center().pb(Math.round(size * feet))
+      .child(image(`mods/pokedex-agents/pokemon/anim/${id}/${this.shown}.png`).size(Math.round(size * fill)).flex_none()
+        .relative().left(Math.round(size * center)));
   }
 }

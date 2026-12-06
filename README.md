@@ -20,7 +20,7 @@ Everything in the screenshot above, region by region:
 |---|---|
 | **Top left** | The Pokédex lens and the brand plate. Drag it to move the window. |
 | **Projects / Spaces** | Every space, with its mascot Pokémon beside its name. |
-| **Pokémon / Agents** | Every agent as a sprite on a pale LCD card: working, needs you, done, idle. Tiles, or cards with sub-agents. |
+| **Pokémon / Agents** | Every agent as a sprite on a pale LCD card: working, needs you, done, idle. Tiles, or cards with sub-agents. Every agent's sub-agents ride along in their Poké Balls. |
 | **Footer** | Trainer level, streak, and the badges you've earned (or what waits for you: your starter, a gift). Click for the trainer card. |
 | **Right edge** | The alerts drawer. It peeks out as status dots; hover and it slides open with Jump, Peek and Pin. |
 | **Status bar** | The focused folder's git state, the tall grass (wild Pokémon waiting), your alert and hard mode settings, and a count of who's working. |
@@ -144,6 +144,18 @@ Click **Kanto Dex** in the agents list for all 151. Your catches are lit, the on
 
 <img src="docs/kanto-dex.png" alt="The Kanto Pokédex: a searchable grid of all 151, caught ones highlighted" width="720">
 
+### OMO sub-agents: your agent's party
+
+OMO's `task` tool sends sub-agents out inside OMO itself, so Herdr never sees them as terminals. The Pokédex reads OMO's own task records (`~/.omo/agent/rpc/task-stores.json` and the stores it lists) and shows each sub-agent under the OMO agent that sent it out, as the Gen 1 Pokémon of its role: Jolteon for `quick`, Alakazam for `ultrabrain`, Zubat for `explore`, Ditto for `visual-engineering`, Gyarados for `deep-high` and so on (Eevee when the role is new).
+
+- **Tiles:** a Poké Ball count on the agent's tile; click it for the party.
+- **Any harness:** sub-agents an agent starts with `hc run` (agy, Claude Code, Codex, OMO...) join the same party and Poké Ball count, read from Herdr's own terminals; clicking one opens its Pokédex entry.
+- **Cards with sub-agents:** each sub-agent is a row under its agent, with its time out and its status (working, needs you, done, fainted). Sub-agents of sub-agents hang under their own trainer.
+- **Its Pokédex entry:** click a sub-agent and its entry fills the Pokédex screen, like the trainer card and the Kanto Dex: its number, species, role, model, status, time, moves and orders on the specimen display, and a live **field log** read from its own session: the orders it got, what it said, the moves (tools) it made. One entry at a time: click another sub-agent to switch, the same one again (or ×, or Esc) to go back to your terminals.
+- **Talk to it:** type in the entry and press **SAY**: the message reaches it as if you typed in its session, steering it while it works, starting a new turn when it waits. **STOP** ends its current turn; it stays in the party. **TRAINER** jumps to the agent that sent it out. A sub-agent started with `hc run` gets the same entry for any harness: its field log is its terminal's screen (`hc read`), **SAY** types into it (`hc send`), **STOP** presses its stop key (`hc interrupt`) and **OPEN** goes to its pane.
+
+A finished sub-agent stays in the party for 10 minutes, so its result can still be read. Sub-agents only count for agents on this computer, and SAY needs Bun (`omo-link.js` speaks to OMO's session host the way `omo --attach` does).
+
 ---
 
 ## Keys
@@ -167,7 +179,7 @@ Also: the blue lens opens the command palette, a Pokémon portrait changes that 
 ## What's in the box
 
 - **The layout:** `layouts/pokedex.json` and its settings preview, with the look baked in (housing red `#9b293a`, LCD `#d9e8bc`, lens cyan `#71d5df`).
-- **Eleven mods** (`mods/pokedex-*`):
+- **Fourteen mods** (`mods/pokedex-*`):
 
 | Mod | Role |
 |---|---|
@@ -177,11 +189,14 @@ Also: the blue lens opens the command palette, a Pokémon portrait changes that 
 | `pokedex-tabs` | the tab bar and the Files / Changes buttons |
 | `pokedex-pane` | each pane's header |
 | `pokedex-alerts` | the drawer on the right edge |
+| `pokedex-files` | the Files panel: the focused folder's files, with read-only previews |
+| `pokedex-changes` | the Changes panel: the focused folder's git changes |
 | `pokedex-picker` | the tab picker, a clone of Herdr's |
 | `pokedex-collection` | the Kanto Dex: all 151, searchable; pick a mascot or your party |
 | `pokedex-trainer` | the trainer card: starter, party, gifts, stats, badges, bag, quests, recent catches |
 | `pokedex-encounter` | the battle dialog: the tall grass, pick one and throw |
 | `pokedex-toast` | notifications, and the wild-encounter flash (only when your alert setting allows it) |
+| `pokedex-subagents` | an OMO sub-agent's Pokédex entry: its field log, SAY and STOP |
 
 - **151 Gen 1 sprites and names**, pixel fonts with their license notices, and short original chiptune jingles for evolutions and badges (silent when Herdr's sounds are off).
 - **`programs.json`** with OMP and OMO launcher entries and their icon.
@@ -234,7 +249,7 @@ Validate the mods:
 
 ```sh
 (
-  for mod in pokedex-console pokedex-spaces pokedex-agents pokedex-tabs pokedex-pane pokedex-collection pokedex-trainer pokedex-encounter pokedex-toast pokedex-picker; do
+  for mod in pokedex-console pokedex-spaces pokedex-agents pokedex-tabs pokedex-pane pokedex-collection pokedex-trainer pokedex-encounter pokedex-toast pokedex-picker pokedex-alerts pokedex-files pokedex-changes pokedex-subagents; do
     herdr-app check "$HOME/.config/herdr-app/mods/$mod" || exit 1
   done
 ) && herdr-app do layout.switch --name pokedex

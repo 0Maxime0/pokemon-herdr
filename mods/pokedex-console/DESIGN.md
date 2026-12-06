@@ -86,7 +86,10 @@ existing panel logic and keyboard commands.
   Pokeball icon and live progress meter; beveled sage-LCD monitor tiles (up to
   12 idle agents stay as full 3-column tiles before collapsing to compact
   micro-cartridges) with Pokeball watermarks, top focus/alert accent strips,
-  floating status jewels, and dark-emerald nameplates. Preserve agent ordering,
+  floating status jewels, and dark-emerald nameplates. OMO sub-agents (read from
+  OMO's task store, not Herdr terminals) show as a `h(14)` dark-emerald Poke Ball
+  count chip on the tile (opening a `PARTY` popup) and as Poke Ball + role-species
+  sub-rows in cards view (the row whose entry is shown gets a cyan border). Preserve agent ordering,
   subagents, pinning, sort/view popup, and 76px compact spine.
 - Tabs & pane visor: warm-ivory optical active cartridge tabs with top cyan accent
   bar (dimmed cyan when an embedded Silph OS screen is open), Family A MD
@@ -98,15 +101,17 @@ existing panel logic and keyboard commands.
   all agents are clear and the tall grass is empty, and hides automatically when
   viewing embedded Silph OS screens; surfaces bobbing wild Pokemon radar cards and
   blocked/done agent chips on `work-body`. Trainer License (`pokedex-trainer`),
-  Kanto Pokedex (`pokedex-collection`), and Wild Encounter Battle Arena
-  (`pokedex-encounter`) render natively inside the right-flap Silph OS display
+  Kanto Pokedex (`pokedex-collection`), Wild Encounter Battle Arena
+  (`pokedex-encounter`), and the OMO sub-agent entry (`pokedex-subagents` in
+  `subagent-screen`: one at a time, Kanto Dex split with a 304px sage-LCD specimen
+  pane and the field log beside it, Family B `SAY`/`STOP` soft-keys) render natively inside the right-flap Silph OS display
   with unified 42px headers, single-source-of-truth exit navigation (`×` or
   `← TRAINER`), optical reticles, Gen 1 type pills, SVG streak flames, and
   crimson-trimmed Quick Scan picker (`pokedex-picker`) and arrival toast (`pokedex-toast`).
 - No render timers for decorative motion; use native GPUI `.loop(...)` and `.spin(...)`.
 
 ## Verification
-Run `herdr-app check` across all 13 `pokedex-*` mods and confirm `herdr-app status`
+Run `herdr-app check` across all 14 `pokedex-*` mods and confirm `herdr-app status`
 reports `"errors": []`. Inspect live captures at full width (308px), slim width
 (210px), compact 76px sidebar rail, Files/Changes panels open, embedded screens,
 and Quick Scan picker. Confirm `game.js`, `pokemon.js`, and `server.js` remain

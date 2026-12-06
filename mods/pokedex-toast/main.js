@@ -5,7 +5,7 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, closeOverlay, openOverlay, run, playSound, setShared } from "herdr";
+import { props, closeOverlay, openOverlay, run, playSound, shared, setShared } from "herdr";
 
 const STRIPE = { error: "#ff4757", warning: "#ffc845", success: "#4ce68a", info: "#2cc8ff" };
 const SPRITE = /^mods\/pokedex-agents\/pokemon\/\d+\.png$/;
@@ -40,11 +40,31 @@ const C = {
 };
 
 const isEncounter = (p) => SPRITE.test(p.icon ?? "") && /^A wild /.test(p.title ?? "");
+// Herdr's own "<agent> needs you" / "<agent> finished" notes: the Field HUD (pokedex-alerts) already shows
+// those agents with their Pokemon and Jump / Peek / Pin, so the toast would only repeat it. Herdr still plays
+// its sound.
+const isAgentNote = (p) => / (needs you|finished)$/.test(p.title ?? "")
+  && (!p.action?.name || /^(agent|pane|terminal)\./.test(p.action.name));
+
+// The toasts on screen, as { overlay id: when it goes }, so the Field HUD (pokedex-alerts) can rise above
+// them instead of hiding under them. Herdr keeps a toast about 8.5 s unless it sets its own timeout.
+const TOASTS = "pokedex.toasts";
+const TOAST_MS = 8500;
+function track(id, until) {
+  const now = Date.now();
+  const next = Object.fromEntries(Object.entries(shared(TOASTS) ?? {}).filter(([, t]) => t > now));
+  if (until) next[id] = until; else delete next[id];
+  setShared(TOASTS, next);
+}
 
 export default class PokedexToast extends View {
   init(_props, cx) {
     const p = props() ?? {};
-    if (!isEncounter(p)) return;
+    if (isAgentNote(p)) { closeOverlay(p.overlay); return; }
+    if (!isEncounter(p)) {
+      track(p.overlay, Date.now() + (p.timeout ?? TOAST_MS));
+      return;
+    }
     if (!p.window) {
       openOverlay({
         mod: "pokedex-toast", kind: "window", key: "pokedex-wild", width: 452, height: 156,
@@ -64,6 +84,7 @@ export default class PokedexToast extends View {
     } else if (p.action?.name) {
       run(p.action.name, p.action.args ?? {});
     }
+    track(p.overlay, 0);
     closeOverlay(p.overlay);
   }
 
@@ -135,6 +156,7 @@ export default class PokedexToast extends View {
   render() {
     const p = props() ?? {};
     const stripe = STRIPE[p.level] ?? STRIPE.info;
+    if (isAgentNote(p)) return div();
     if (isEncounter(p)) return this.encounter(p);
     const login = /^([a-z0-9][a-z0-9_.-]{0,31}) needs login; run hc machine login \1$/.exec(p.body ?? "");
     const command = login ? `hc machine login ${login[1]}` : null;

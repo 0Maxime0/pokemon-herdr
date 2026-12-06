@@ -204,6 +204,11 @@
                           "id": "encounter-screen",
                           "type": "block",
                           "content": { "mod": "pokedex-encounter", "props": { "embedded": true } }
+                        },
+                        {
+                          "id": "subagent-screen",
+                          "type": "block",
+                          "content": { "mod": "pokedex-subagents", "props": { "embedded": true } }
                         }
                       ]
                     }

@@ -42,6 +42,11 @@ const ART = "mods/pokedex-console/art";
 const RANK = { blocked: 0, done: 1 };
 const ENCOUNTER_MS = 24 * 60 * 60 * 1000;
 const WILD_MAX = 5;
+// Toasts stack up from the bottom-right corner (pokedex-toast lists them in "pokedex.toasts"); in that corner
+// the HUD rises above them so they don't cover its cards. Measured at zoom 1: the first toast needs 50 px,
+// each further one 81 px more.
+const TOAST_CLEAR = 50, TOAST_PITCH = 81;
+const toastsShown = () => Object.values(shared("pokedex.toasts") ?? {}).filter(t => t > Date.now()).length;
 
 const KANTO_NAMES = [
   "", "Bulbasaur", "Ivysaur", "Venusaur", "Charmander", "Charmeleon", "Charizard", "Squirtle", "Wartortle", "Blastoise",
@@ -63,8 +68,11 @@ const KANTO_NAMES = [
 ];
 const speciesName = (id) => KANTO_NAMES[id] || `#${String(id).padStart(3, "0")}`;
 
+// The agent whose pane you're in is already in front of you: no card for it.
 function needy() {
-  return agents().filter(a => a.status in RANK)
+  const f = focused();
+  const here = (a) => Boolean(f) && (a.address === f.terminal || a.address === f.shown || (a.pane != null && a.pane === f.pane));
+  return agents().filter(a => a.status in RANK && !here(a))
     .sort((a, b) => RANK[a.status] - RANK[b.status] || b.seq - a.seq);
 }
 
@@ -107,6 +115,9 @@ export default class PokedexAlerts extends View {
   init(_props, cx) {
     this.tucked = false;
     this.lastWildSig = "";
+    // A toast's end changes no shared state, so look for it.
+    this.toasts = 0;
+    cx.timer.every(500, (cx) => { if (toastsShown() !== this.toasts) cx.notify(); });
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
@@ -254,6 +265,15 @@ export default class PokedexAlerts extends View {
     // so it never overlaps those screens; the bottom hardware deck remains visible at all times.
     if (activeScreen() !== "work-body") return div();
 
+    const content = this.content();
+    this.toasts = toastsShown();
+    const at = placement();
+    const corner = at?.align === "end" && (at.edge === "bottom" || at.edge === "right");
+    if (!this.toasts || !corner || (!needy().length && !wildQueue().length)) return content;
+    return v_flex().items_end().child(content).child(div().w(1).h(TOAST_CLEAR + (this.toasts - 1) * TOAST_PITCH));
+  }
+
+  content() {
     const list = needy();
     const wild = wildQueue();
     // Auto-untuck whenever a brand new wild Pokemon arrives

@@ -20,7 +20,7 @@ Everything in the screenshot above, region by region:
 |---|---|
 | **Top left** | The Pokédex lens and the brand plate. Drag it to move the window. |
 | **Projects / Spaces** | Every space, with its mascot Pokémon beside its name. |
-| **Pokémon / Agents** | Every agent as a sprite on a pale LCD card: working, needs you, done, idle. Tiles, or cards with sub-agents. Every agent's sub-agents ride along in their Poké Balls. |
+| **Pokémon / Agents** | Every agent as a sprite on a pale LCD card: working (animated), needs you, done, idle. Tiles, or cards with sub-agents. Every agent's sub-agents ride along in their Poké Balls. |
 | **Footer** | Trainer level, streak, and the badges you've earned (or what waits for you: your starter, a gift). Click for the trainer card. |
 | **Right edge** | The alerts drawer. It peeks out as status dots; hover and it slides open with Jump, Peek and Pin. |
 | **Status bar** | The focused folder's git state, the tall grass (wild Pokémon waiting), your alert and hard mode settings, and a count of who's working. |
@@ -229,6 +229,8 @@ git clone https://github.com/anthonymq/pokedex-agents-server.git ~/.local/share/
 ```
 
 Herdr starts it when it isn't running. [pokemon-rex](https://github.com/anthonymq/pokemon-rex) uses the same server, so both apps play one save.
+
+This release plays rules version 5 and needs pokedex-agents-server v0.5.0 or later (`git -C ~/.local/share/pokedex-agents-server pull`, then stop the running server: Herdr starts the new one). With an older server the footer says the rules versions differ.
 
 Use a current Herdr installation. Copy `layouts/`, `mods/` and
 `personal-icons/` into your Herdr app home, normally `~/.config/herdr-app`.

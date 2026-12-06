@@ -128,7 +128,7 @@ Eight gyms, one open at a time, in order. Each one counts from the day it opens,
 | Koga · Soul | Silver on 10 daily quests, **or** Gold on 4 |
 | Sabrina · Marsh | 3 merged MRs, **or** 5 tasks that ran 10+ minutes *(your pace)* |
 | Blaine · Volcano | An 8-week streak, **or** 30 active days |
-| Giovanni · Earth | A Pokémon at Lv 50 and 100 caught, **or** Lv 50 and 30 caught while his gym is open |
+| Giovanni · Earth | A Pokémon at Lv 50 and 100 caught, **or** Lv 50 and 30 caught while his gym is open; **and** in both cases work merged on 40 different days, **or** 90 active days in all (Herdr reports commits, not merges, so a Herdr-only player takes the 90 days) |
 | *Elite Four* | After the 8th badge, one member a week: Lorelei (Silver on 3 daily quests), Bruno (3 fast answers, 5 commits or 5 answers), Agatha (2+ branches, agents or repos on 2 days), Lance (the weekly quest at Silver, or Silver on 6 daily quests). A short week is tried again the next one. |
 | *Champion* | Beating Lance: your team enters the Hall of Fame, and Mewtwo appears |
 

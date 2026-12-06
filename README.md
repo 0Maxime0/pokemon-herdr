@@ -140,6 +140,8 @@ Click the footer for your **trainer card**: your trainer level and totals first,
 
 <img src="docs/trainer-card.png" alt="The trainer card: stats, badges, bag, quests, recent catches and partners" width="520">
 
+The first time you look at Herdr on a new day, the **trainer's log** opens with your last work day: turns, time at work, XP, quests, your streak, the wild Pokémon you met, your lead's progress and that day's new catches. It opens once; the palette's **Pokedex: trainer's log** brings it back any time.
+
 Click **Kanto Dex** in the agents list for all 151. Your catches are lit, the ones you're missing stay dim but searchable, shinies get a gold mark, and you can search by name or number.
 
 <img src="docs/kanto-dex.png" alt="The Kanto Pokédex: a searchable grid of all 151, caught ones highlighted" width="720">
@@ -152,6 +154,7 @@ OMO's `task` tool sends sub-agents out inside OMO itself, so Herdr never sees th
 - **Any harness:** sub-agents an agent starts with `hc run` (agy, Claude Code, Codex, OMO...) join the same party and Poké Ball count, read from Herdr's own terminals; clicking one opens its Pokédex entry.
 - **Cards with sub-agents:** each sub-agent is a row under its agent, with its time out and its status (working, needs you, done, fainted). Sub-agents of sub-agents hang under their own trainer.
 - **Its Pokédex entry:** click a sub-agent and its entry fills the Pokédex screen, like the trainer card and the Kanto Dex: its number, species, role, model, status, time, moves and orders on the specimen display, and a live **field log** read from its own session: the orders it got, what it said, the moves (tools) it made. One entry at a time: click another sub-agent to switch, the same one again (or ×, or Esc) to go back to your terminals.
+- **herdr-neon-ulw runs:** lanes started by the herdr-neon-ulw skill's orchestrator are grouped in the party under their run, named by lane and shown as the Pokémon of their role (Machamp builds, Magnemite tests, Kadabra reviews, Arbok checks security, Zubat scouts, Snorlax merges). A lane the core lost (a reboot, a core restart, a signal) stays in the party, **LOST** and fainted, and its entry offers **REVIVE**, the skill's own `herdr-orch.mjs relaunch` for that lane; when the skill refuses, the entry says why in plain words.
 - **Talk to it:** type in the entry and press **SAY**: the message reaches it as if you typed in its session, steering it while it works, starting a new turn when it waits. **STOP** ends its current turn; it stays in the party. **TRAINER** jumps to the agent that sent it out. A sub-agent started with `hc run` gets the same entry for any harness: its field log is its terminal's screen (`hc read`), **SAY** types into it (`hc send`), **STOP** presses its stop key (`hc interrupt`) and **OPEN** goes to its pane.
 
 A finished sub-agent stays in the party for 10 minutes, so its result can still be read. Sub-agents only count for agents on this computer, and SAY needs Bun (`omo-link.js` speaks to OMO's session host the way `omo --attach` does).
@@ -172,7 +175,7 @@ A finished sub-agent stays in the party for 10 minutes, so its result can still 
 
 Merge that section into your own `keys.json`, and change the picker keys if yours differ. On Linux and Windows there is no `cmd`: pick free `ctrl-shift` keys instead (for example `ctrl-shift-y` for the picker, `ctrl-shift-u` / `ctrl-shift-i` for the agent jump and peek), avoiding the plain `ctrl` letters your shell uses.
 
-Also: the blue lens opens the command palette, a Pokémon portrait changes that project's mascot, and the sidebar folds down to a 76px rail.
+Also: the blue lens opens the command palette, a Pokémon portrait changes that project's mascot, and the sidebar folds down to a 76px rail. The palette has **Pokedex: trainer's log** and, for a server started with `POKEDEX_DEBUG=1`, **Pokedex: spawn a wild Pokemon** (`pokedex-console.spawn-wild`, or `spawn-wild-25` for a given one), which puts one in the tall grass and opens the encounter.
 
 ---
 
@@ -193,13 +196,15 @@ Also: the blue lens opens the command palette, a Pokémon portrait changes that 
 | `pokedex-changes` | the Changes panel: the focused folder's git changes |
 | `pokedex-picker` | the tab picker, a clone of Herdr's |
 | `pokedex-collection` | the Kanto Dex: all 151, searchable; pick a mascot or your party |
-| `pokedex-trainer` | the trainer card: starter, party, gifts, stats, badges, bag, quests, recent catches |
+| `pokedex-trainer` | the trainer card: starter, party, gifts, stats, badges, bag, quests, recent catches; and the trainer's log |
 | `pokedex-encounter` | the battle dialog: the tall grass, pick one and throw |
 | `pokedex-toast` | notifications, and the wild-encounter flash (only when your alert setting allows it) |
-| `pokedex-subagents` | an OMO sub-agent's Pokédex entry: its field log, SAY and STOP |
+| `pokedex-subagents` | a sub-agent's Pokédex entry (OMO, `hc run` or a herdr-neon-ulw lane): its field log, SAY, STOP and REVIVE |
 
 - **151 Gen 1 sprites and names**, pixel fonts with their license notices, and short original chiptune jingles for evolutions and badges (silent when Herdr's sounds are off).
 - **`programs.json`** with OMP and OMO launcher entries and their icon.
+
+Each Pokémon follows its project: the space's git repo, kept per space, so two spaces with the same name (two worktrees, say) stay two projects. A working agent's Pokémon hops, landing with a squash; one that needs you pulses.
 
 Herdr's shipped `files`, `changes`, `menu`, `new-menu`, `worktree` and
 `workspace-chrome` mods remain dependencies supplied by Herdr.
@@ -272,7 +277,10 @@ The game rules and their tests live in
 The mods keep copies of its `game.js` and `pokemon.js` for read-only helpers, and of
 `mods/pokedex-agents/server.js`, the client. `scripts/sync-game.sh` refreshes every copy (it
 looks for the server repo in `$POKEDEX_SERVER_DIR`, else `../pokedex-agents-server`).
-GitHub Actions runs `scripts/sync-game.sh --check` on every push.
+GitHub Actions runs `scripts/sync-game.sh --check`, the server's rule tests (`bun test` in a checkout of
+pokedex-agents-server) and a parse of every mod's JavaScript on every push. To see an encounter
+without waiting for one, start the server with `POKEDEX_DEBUG=1` and run the palette's
+**Pokedex: spawn a wild Pokemon**, or `curl -X POST http://127.0.0.1:7151/call -d '{"action":"spawnWild","args":[25]}'`.
 
 ## Validation
 

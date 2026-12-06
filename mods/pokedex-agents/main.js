@@ -4,47 +4,21 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, layout, settings, exec, hc, checking, window } from "herdr";
-import { game, projectKey, defaultPartner, PROJECTS, KEYS } from "./game.js";
+import { PROJECTS } from "./game.js";
 import { send, mirror } from "./server.js";
-import { OmoParty, OMO, speciesOf } from "./omo.js";
-import { LANES, EVERY_MS, LaneWatch, laneOf, laneName, laneSpecies, withLanes } from "./lanes.js";
-import { nameOf } from "./game.js";
+import { OmoParty, OMO } from "./omo.js";
+import { LANES, EVERY_MS, LaneWatch, laneOf, laneName } from "./lanes.js";
+import { HOUSING, HOUSING_DARK, EDGE, KEY, KEY_HOVER, KEY_EDGE, LCD, LCD_HI, LCD_STRIP, SCREEN, SCREEN_DEEP, SCREEN_PANEL, SCREEN_RAISED, SCREEN_LINE, CYAN, CREAM, CREAM_SOFT, LED_RED, LED_AMBER, LED_GREEN, GOLD, ART, INK, LABEL, PX, sprite, machineChip, duration, statusMark } from "./look.js";
+import { openEntry, find, activeScreen, showWorkspaceScreen, openCollection, toggleSidebar } from "./screens.js";
+import { POKEMON, projectOf, savedOf, projectPet, projectIcon, agentSprite, dexNumber, chooseMascot, loadSpaceKeys, spaceKey, setSpaceKey } from "./project.js";
+import { FAINT, partyOf, partyStatus, partyWord, laneRows, crewOf, partyMark, partyRow, partyLines, partyMenu } from "./party.js";
 
 const BUILD = Math.random(); // module code runs once per source version
 
-// Kanto MK-I Gen 1 Pokedex palette
-const HOUSING = "#9c142b";
-const HOUSING_DARK = "#7a0e22";
-const EDGE = "#4d0815";
-const HOUSING_HI = "#e8475f";
-const KEY = "#252a30";
-const KEY_HOVER = "#333a43";
-const KEY_EDGE = "#14171b";
-const LCD = "#d6ecb6";
-const LCD_HI = "#e9f7d4";
-const LCD_STRIP = "#c0da9b";
-const SCREEN = "#173026";
-const SCREEN_DEEP = "#0e1a15";
-const SCREEN_PANEL = "#172b22";
-const SCREEN_RAISED = "#223f32";
-const SCREEN_LINE = "#29483b";
-const CYAN = "#2cc8ff";
-const CREAM = "#f8f2e4";
-const CREAM_SOFT = "#f5c2ca";
-const LED_RED = "#e02944";
-const LED_AMBER = "#ffc845";
-const LED_GREEN = "#4ce68a";
-const GOLD = "#f0c75e";
-const ART = "mods/pokedex-console/art";
-
-const INK = { soft: SCREEN + "b8", dim: SCREEN + "85", line: SCREEN + "55", wash: SCREEN + "14" };
-const LABEL = { soft: CREAM + "d4", line: CREAM + "40" };
-const PX = "PxPlus IBM VGA 8x16";
 
 const SCENE = 48;
 const SPRITE = 48;
 const CARD = 64;
-const FAINT = 0.4; // a fainted sprite's opacity, as on its Pokedex entry
 const STATUS_WORD = { working: "WORKING", blocked: "NEEDS YOU", done: "DONE", idle: "IDLE" };
 const TILE = 84;
 const VIEWS = [
@@ -53,96 +27,9 @@ const VIEWS = [
 ];
 const viewOf = () => (shared("agents.view") === "cards" ? "cards" : "tiles");
 
-// OmO sub-agents (see omo.js): each shows as the Pokemon of its role, out of its Poke Ball.
-const partyOf = (a) => shared(OMO)?.[a.address] ?? [];
-const PARTY_STATUS = { running: "working", blocked: "blocked", completed: "done", failed: "fainted", cancelled: "fainted", lost: "fainted", killed: "fainted", error: "fainted" };
-const partyStatus = (c) => PARTY_STATUS[c.status] ?? "idle";
-const partyWord = (c) => {
-  if (c.lost) return "LOST";
-  const w = ({ working: "WORKING", blocked: "NEEDS YOU", done: "DONE", fainted: "FAINTED" })[partyStatus(c)] ?? (c.status === "queued" ? "QUEUED" : c.status === "interrupted" ? "STOPPED" : "WAITING");
-  return c.kind ? `${w} (${c.kind})` : w;
-};
-const sprite = (id, size) => image(`mods/pokedex-agents/pokemon/${id}.png`).w(size).h(size).flex_none();
-// Where a remote agent or sub-agent runs: the chip on its tile and on its party row.
-const machineChip = (machine, fill = SCREEN) => h_flex().flex_none().h(13).px(3).gap(2).items_center().rounded(3)
-  .bg(fill).text_color(LCD)
-  .child(svg("mods/pokedex-spaces/art/server.svg").size(9).flex_none())
-  .child(div().max_w(42).truncate().text_size(8.5).font_bold().child(machine));
-
-// A sub-agent's entry shows on the Pokedex screen (pokedex-subagents in `subagent-screen`), one at a time.
-const SUBAGENT_REQ = "pokedex.subagent.req";
-const entryShown = (c) => activeScreen() === "subagent-screen" && shared(SUBAGENT_REQ)?.task === c.id;
-
-function openEntry(c, trainer) {
-  if (entryShown(c)) return showWorkspaceScreen();
-  // A terminal sub-agent isn't in shared(OMO): the entry gets what it needs to draw it, and reads the rest from hc.
-  const member = c.terminal ? { terminal: c.terminal, name: c.name, role: c.role, species: c.species, speciesName: c.speciesName, level: c.level, lane: c.lane ?? null } : null;
-  setShared(SUBAGENT_REQ, { seq: Date.now(), task: c.id, trainer, member, returnTo: "work-body" });
-  run("layout.select", { stack: "screen", child: "subagent-screen" });
-}
-
-// Sub-agents an agent started with `hc run`, whatever the harness (agy, Claude Code, Codex, OmO...):
-// Herdr knows them as terminals with a `parent`. They join the party beside OmO's own task children.
-// Their status is their own OSC 7501 report: the state word, plus kind/msg/title/progress in `report`.
-// A herdr-neon-ulw lane (see lanes.js) is named after its run and is the Pokemon of its role. One the
-// core lost stays in the party, fainted; whatever a lane started stays with its run.
-const HC_STATUS = { working: "running", blocked: "blocked", done: "completed", error: "failed" };
-const LOST_NOTE = "The core lost it (a reboot, a restart or a signal). REVIVE it from its Pokedex entry.";
-function hcParty(all, addr, listed, lanes, level = 0, run = null) {
-  return all.filter((k) => k.parent === addr && (k.state === "live" || lanes[k.address]?.lost)).flatMap((k) => {
-    const lane = laneOf(k);
-    const lost = Boolean(lanes[k.address]?.lost);
-    const program = k.template || k.program?.key || null;
-    const species = laneSpecies(lane?.role) ?? speciesOf(program);
-    const state = listed.get(k.address) ?? k.status;
-    const r = (lost ? null : k.report) ?? {};
-    const member = { id: k.address, terminal: k.address, name: lane ? laneName(lane) : k.name || k.template || k.program?.name || k.address,
-      role: lane?.role ?? program, species, speciesName: nameOf(species), status: lost ? "failed" : HC_STATUS[state] ?? "idle",
-      kind: !lost && state === "blocked" ? r.kind ?? null : null, progress: r.progress ?? null,
-      summary: lost ? LOST_NOTE : [r.title, r.msg].filter(Boolean).join(" \u00b7 ") || null, done: false, level,
-      lane, run: lane?.slug ?? run, lost, machine: k.address.includes("/") ? k.address.split("/")[0] : null };
-    return [member, ...hcParty(all, k.address, listed, lanes, level + 1, member.run)];
-  });
-}
-// The lanes terminals() can't describe (see lanes.js), read once per render and merged into its rows.
-const laneRows = (all) => {
-  const lanes = shared(LANES) ?? {};
-  return { lanes, rows: withLanes(all, lanes) };
-};
-const crewOf = (a, crew, listed) => [...hcParty(crew.rows, a.address, listed, crew.lanes), ...partyOf(a)];
 
 
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
 
-const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
-
-function activeScreen() {
-  const root = layout();
-  return find(root?.root ?? root, "screen")?.active ?? "work-body";
-}
-
-function showWorkspaceScreen() {
-  if (activeScreen() !== "work-body") run("layout.select", { stack: "screen", child: "work-body" });
-}
-
-function openCollection(req = {}) {
-  setShared("pokedex.collection.req", { seq: Date.now(), returnTo: "work-body", ...req });
-  run("layout.select", { stack: "screen", child: "collection-screen" });
-}
-
-function toggleSidebar() {
-  const width = find(layout(), "sidebar")?.size?.px;
-  if (!narrow()) setShared("sidebar.width", width);
-  setShared("sidebar.collapsed", !narrow());
-  run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 308) : 76 });
-}
 
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
 
@@ -179,59 +66,7 @@ const SECTION_DOT = { blocked: LED_RED, done: LED_GREEN, working: CYAN, idle: CR
 const IDLE = "sec-1";
 const IDLE_FEW = 12;
 
-function duration(ms) {
-  const m = Math.floor(ms / 60000);
-  if (m < 1) return "<1m";
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
-}
 
-const LEGACY_POKEMON = [1, 4, 7, 10, 16, 25, 35, 39, 52, 54, 60, 63, 74, 77, 79, 92, 104, 113, 133, 147, 152, 155, 158, 175, 179, 194, 200, 216, 220, 231, 252, 255, 258, 280, 300, 311, 312, 393, 390, 387];
-const POKEMON = Array.from({ length: 151 }, (_, i) => i + 1);
-
-// An agent's project: its space's repo root (machine-qualified for a remote space) once resolveProjects
-// found it, else the space name. Kept by space id, since two spaces can share a name (two worktrees,
-// two unnamed spaces in folders with the same name); loaded from localStorage in init.
-let spaceKeys = {};
-const projectOf = (a) => spaceKeys[a.space] ?? projectKey(a.space_name);
-// The project's key in the save (a hash), as the server reported it.
-const savedOf = (a) => shared(KEYS)?.[projectOf(a)] ?? projectOf(a);
-
-function projectPet(a) {
-  const name = a.space_name;
-  const selected = shared("pokedex.partners")?.[savedOf(a)];
-  if (Number.isInteger(selected) && selected >= 1 && selected <= 151) return selected - 1;
-  let hash = 2166136261;
-  for (const c of spaceKeys[a.space] ?? (name || "?")) hash = Math.imul(hash ^ c.codePointAt(0), 16777619);
-  const legacy = LEGACY_POKEMON[((hash >>> 0) + (shared("retro-pokemon.steps")?.[name] ?? 0)) % LEGACY_POKEMON.length];
-  return defaultPartner(legacy <= 151 ? legacy : (hash >>> 0) % 151 + 1) - 1;
-}
-
-// `fill`: the sprite fills its parent instead of taking `size`, so a parent can squash it.
-function projectIcon(a, size, fill = false) {
-  const id = POKEMON[projectPet(a)];
-  const sized = (el) => (fill ? el.size_full() : el.w(size).h(size).flex_none());
-  const sprite = sized(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(id) ? "shiny/" : ""}${id}.png`));
-  if (!game().shiny.includes(id)) return sprite;
-  return sized(div().relative()).child(sprite)
-    .child(div().absolute().top(0).right(0).text_size(Math.max(9, Math.round(size / 4))).font_bold().text_color(GOLD)
-      .child("\u2726").loop("opacity", { from: 0.3, to: 1, period: 1400 }));
-}
-// A working agent's Pokemon hops, natively (Herdr has no GIFs): it rises `lift` px and lands squashed,
-// both loops sharing one period so the squash comes at the landing.
-const HOP_MS = 700;
-function hopping(a, size, lift) {
-  return div().relative().flex_none().w(size).h(size).flex().flex_col().justify_end().items_center()
-    .loop("top", { from: 0, to: -lift, period: HOP_MS })
-    .child(div().w(size).loop("height", { from: Math.round(size * 0.84), to: size, period: HOP_MS }).child(projectIcon(a, size, true)));
-}
-// Every sprite of an agent: hopping while it works, pulsing while it needs the person.
-const agentSprite = (a, size, lift) => (a.status === "working" ? hopping(a, size, lift)
-  : div().relative().flex_none().child(projectIcon(a, size)).when(a.status === "blocked", (el) => el.loop("opacity", { from: 0.55, to: 1, period: 800 })));
-const dexNumber = (a) => String(POKEMON[projectPet(a)]).padStart(3, "0");
-// Opens the collection to pick the project's mascot from the person's catches.
-const chooseMascot = (a) => openCollection({ mode: "mascot", project: projectOf(a), label: a.space_name, partner: POKEMON[projectPet(a)] });
 
 function programIcon(p, size, color) {
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
@@ -277,7 +112,7 @@ export default class Agents extends View {
     this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}");
     this.pendingPins = JSON.parse(localStorage.getItem("pins") ?? "[]");
     this.held = JSON.parse(localStorage.getItem("held") ?? "{}");
-    spaceKeys = JSON.parse(localStorage.getItem("spaceKeys") ?? "{}");
+    loadSpaceKeys(JSON.parse(localStorage.getItem("spaceKeys") ?? "{}"));
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
     cx.timer.every(30000, (cx) => { this.keepMirror(cx); cx.notify(); });
@@ -330,125 +165,6 @@ export default class Agents extends View {
     });
   }
 
-  partyMark(c) {
-    if (c.lost) {
-      return div().flex_none().px(5).h(16).rounded(3).bg(LED_RED)
-        .text_size(10).font_bold().text_color(CREAM).flex().items_center().child("LOST");
-    }
-    const s = partyStatus(c);
-    if (s === "working") return this.status({ status: "working" });
-    if (s === "fainted") {
-      return div().size(16).flex_none().rounded(8).bg(SCREEN).flex().items_center().justify_center()
-        .text_size(10).font_bold().text_color(LED_RED).child("\u00d7");
-    }
-    return this.status({ status: s }, true);
-  }
-
-  partyRow(c, trainer, lines, dark = false, name = c.name) {
-    const s = partyStatus(c);
-    const now = Date.now();
-    const when = c.startedAt ? duration((c.endedAt ?? now) - c.startedAt) : null;
-    return h_flex()
-      .pl(dark ? 0 : 10)
-      .h(26)
-      .flex_none()
-      .items_center()
-      .children(lines.map((l) => div().self_start().mt(-5).w(9).h(18).mr(4).flex_none()
-        .when(Boolean(l), (el) => el.border_l(1.5).border_color(dark ? SCREEN_LINE : LABEL.line))
-        .when(l === "\u2514" || l === "\u251c", (el) => el.border_b(1.5).rounded_bl(6))))
-      .child(h_flex()
-        .id(`omo-${c.id}`)
-        .flex_1()
-        .min_w(0)
-        .h(24)
-        .pl(4)
-        .pr(6)
-        .gap(5)
-        .items_center()
-        .bg(dark ? SCREEN_PANEL : LCD)
-        .border(1.5)
-        .border_color(entryShown(c) ? CYAN : s === "blocked" || c.lost ? LED_RED : dark ? SCREEN_LINE : SCREEN)
-        .rounded(4)
-        .text_size(11.5)
-        .cursor_pointer()
-        .opacity(s === "fainted" && !c.lost ? 0.7 : 1)
-        .tooltip(`${c.lane ? `${c.name}\n` : ""}${c.speciesName} \u00b7 ${c.role ?? "sub-agent"} \u00b7 ${partyWord(c)}${c.model ? ` \u00b7 ${c.model}` : ""}${c.machine ? ` \u00b7 on ${c.machine}` : ""}${c.summary ? `\n${c.summary}` : ""}\nClick for its Pokedex entry`)
-        .hover((el) => el.bg(dark ? SCREEN_RAISED : LCD_HI).border_color(CYAN))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          if (props()?.party) closeOverlay(props().overlay);
-          openEntry(c, trainer);
-        })
-        .child(image(`${ART}/pokeball.svg`).size(10).flex_none().opacity(s === "fainted" ? 0.5 : 1))
-        .child(div().relative().flex_none().child(sprite(c.species, 20).opacity(c.lost ? FAINT : 1))
-          .when(s === "working", (el) => el.loop("top", { from: 0, to: -2, period: 900 })))
-        .child(div().flex_1().min_w(0).truncate().text_color(dark ? (c.lost ? CREAM + "99" : CREAM) : c.lost ? INK.dim : INK.soft).child(name))
-        .when(Boolean(c.machine), (el) => el.child(machineChip(c.machine, dark ? SCREEN_DEEP : SCREEN)))
-        .when(Boolean(when), (el) => el.child(div().flex_none().text_size(10).text_color(dark ? "#a8bfb0" : INK.dim).child(when)))
-        .child(this.partyMark(c)));
-  }
-
-  partyLines(list) {
-    // Whether the branch at depth d goes on below row i: a later row at d before the tree climbs above d.
-    const goesOn = (i, d) => {
-      for (const n of list.slice(i + 1)) {
-        if (n.level < d) return false;
-        if (n.level === d) return true;
-      }
-      return false;
-    };
-    return list.map((c, i) => {
-      const lead = Array.from({ length: c.level }, (_, d) => (goesOn(i, d) ? "\u2502" : ""));
-      return [...lead, goesOn(i, c.level) ? "\u251c" : "\u2514"];
-    });
-  }
-
-  // A run's header in the party list: its lanes follow, and it turns red while one of them is lost.
-  runHeader(slug, members) {
-    const lost = members.filter((c) => c.lost).length;
-    return h_flex().h(22).px(6).gap(6).flex_none().items_center()
-      .child(div().size(5).rounded(3).flex_none().bg(lost ? LED_RED : CYAN))
-      .child(div().flex_none().max_w(180).truncate().font_family(PX).text_size(12).line_height("12px").text_color(LCD)
-        .child(`RUN \u00b7 ${slug.toUpperCase()}`))
-      .child(div().flex_1().min_w(8).h(1).bg(SCREEN_LINE))
-      .child(div().flex_none().font_family(PX).text_size(11).line_height("11px").text_color(lost ? LED_RED : LCD)
-        .child(lost ? `${lost} LOST` : String(members.length)));
-  }
-
-  partyMenu() {
-    const trainer = props().party;
-    const a = agents().find((x) => x.address === trainer);
-    const list = a ? crewOf(a, laneRows(terminals()), new Map(agents().map((x) => [x.address, x.status]))) : [];
-    // herdr-neon-ulw lanes come under their run's header, by their lane name; everyone else keeps the tree.
-    const rows = (members, name) => {
-      const top = Math.min(...members.map((c) => c.level));
-      const lines = this.partyLines(members.map((c) => ({ level: c.level - top })));
-      return members.map((c, i) => this.partyRow(c, trainer, lines[i].slice(1), true, name(c)));
-    };
-    const runs = [...new Set(list.map((c) => c.run).filter(Boolean))];
-    return v_flex()
-      .size_full()
-      .p(6)
-      .gap(2)
-      .bg(SCREEN_DEEP)
-      .border_2()
-      .border_color(HOUSING)
-      .rounded(8)
-      .text_size(12.5)
-      .font_family("Geist")
-      .child(h_flex().px(8).pt(4).pb(4).gap(6).items_center()
-        .child(image(`${ART}/pokeball.svg`).size(12).flex_none())
-        .child(div().flex_1().min_w(0).truncate().font_family(PX).text_size(12).text_color(CYAN)
-          .child(`PARTY \u00b7 ${(a?.space_name || "AGENT").toUpperCase()}`))
-        .child(div().flex_none().font_family(PX).text_size(11).text_color(LCD).child(String(list.length))))
-      .when(!list.length, (el) => el.child(div().px(8).py(6).text_size(11.5).text_color("#a8bfb0").child("Every sub-agent is back in its Poke Ball.")))
-      .child(v_flex().id("party-list").flex_1().min_h(Math.min(280, list.length * 28 + new Set(list.map((c) => c.run).filter(Boolean)).size * 24)).px(2).gap(2).overflow_y_scrollbar()
-        .children(rows(list.filter((c) => !c.run), (c) => c.name))
-        .children(runs.flatMap((slug) => {
-          const members = list.filter((c) => c.run === slug);
-          return [this.runHeader(slug, members), ...rows(members, (c) => (c.lane ? laneName(c.lane, true) : c.name))];
-        })));
-  }
 
   // Finds each space's repo root from its first terminal's folder, by space id. The server's own
   // space name -> repo map (resolveProject, which also moves a mascot saved under the name) is only
@@ -480,10 +196,8 @@ export default class Agents extends View {
           return;
         }
         if (names[sp.name] === 1 && known[sp.name] !== key) await send("resolveProject", sp.name, key);
-        if (spaceKeys[sp.id] !== key) {
-          const live = new Set(spaces().map((s) => s.id));
-          spaceKeys = Object.fromEntries([...Object.entries(spaceKeys).filter(([id]) => live.has(id)), [sp.id, key]]);
-          localStorage.setItem("spaceKeys", JSON.stringify(spaceKeys));
+        if (spaceKey(sp.id) !== key) {
+          localStorage.setItem("spaceKeys", JSON.stringify(setSpaceKey(sp.id, key, new Set(spaces().map((s) => s.id)))));
           cx.notify();
         }
         this.resolvedFrom[sp.id] = cwd;
@@ -828,29 +542,9 @@ export default class Agents extends View {
         .on_click(() => { showWorkspaceScreen(); this.listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : this.peek(k.address); })
         .child(projectIcon(owner, 14))
         .child(div().flex_1().min_w(0).truncate().text_color(on ? SCREEN : INK.soft).when(on, el => el.font_semibold()).child(lane ? laneName(lane) : k.name || k.template || k.program?.name || k.address))
-        .child(this.lanes[k.address]?.lost ? this.partyMark({ lost: true }) : this.status({ status: st }, compact)));
+        .child(this.lanes[k.address]?.lost ? partyMark({ lost: true }) : statusMark({ status: st }, compact)));
   }
 
-  status(a, compact = false) {
-    if (a.status === "working") {
-      return h_flex().size(16).flex_none().items_center().justify_center().rounded(8).bg(SCREEN)
-        .child(svg("mods/workspace-chrome/spinner.svg").size(10).flex_none().text_color(CYAN).spin(900));
-    }
-    if (a.status === "blocked" && compact) {
-      return div().size(16).flex_none().rounded(4).bg(LED_RED).border_1().border_color(EDGE)
-        .text_size(10.5).font_bold().text_color(CREAM).flex().items_center().justify_center()
-        .loop("opacity", { from: 0.55, to: 1, period: 750 }).child("!");
-    }
-    if (a.status === "blocked") {
-      return div().flex_none().px(5).h(16).rounded(3).bg(LED_RED)
-        .text_size(10).font_bold().text_color(CREAM).flex().items_center().child("NEEDS YOU");
-    }
-    if (a.status === "done") {
-      return h_flex().size(16).flex_none().items_center().justify_center().rounded(8).bg(SCREEN)
-        .child(div().text_size(10).font_bold().text_color(LED_GREEN).child("\u2726"));
-    }
-    return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(INK.dim);
-  }
 
   housingMark(status, on = false) {
     if (status === "working") return svg("mods/workspace-chrome/spinner.svg").size(10).flex_none().text_color(on ? SCREEN : CYAN).spin(900);
@@ -862,7 +556,7 @@ export default class Agents extends View {
   render(cx) {
     const t = theme();
     if (props()?.sortMenu) return this.sortMenu(t);
-    if (props()?.party) return this.partyMenu();
+    if (props()?.party) return partyMenu();
     const rootLayout = layout();
     const sidebarPx = find(rootLayout?.root ?? rootLayout, "sidebar")?.size?.px;
     const w = Number.isFinite(sidebarPx) ? sidebarPx : ((this.width ?? 308) / (Number(settings().zoom) || 1));
@@ -903,9 +597,9 @@ export default class Agents extends View {
       const party = collapsed ? [] : [...crewOf(a, crew, this.listed).filter((c) => c.terminal && !subs.some((s) => s.t.address === c.id)), ...partyOf(a)];
       const r = row(a, i, subs, party);
       if (this.folded.has(a.address)) return [r];
-      const lines = this.partyLines(party);
+      const lines = partyLines(party);
       return [r, ...subs.map((s) => this.subRow(s, shown, byPriority, a)),
-        ...party.map((c, j) => this.partyRow(c, a.address, lines[j]))];
+        ...party.map((c, j) => partyRow(c, a.address, lines[j]))];
     };
 
     const fold = (a, subs, party = []) => {
@@ -1055,7 +749,7 @@ export default class Agents extends View {
             .when(this.hovered === a.address, el => el.child(pin)))
           .when(Boolean(task), el => el.child(div().px(4).truncate().text_size(11.5).text_color(INK.soft).child(task)))
           .child(h_flex().px(4).gap(5).items_center().text_size(10.5)
-            .child(this.status(a, true))
+            .child(statusMark(a, true))
             .child(div().flex_none().font_bold().text_color(a.status === "blocked" ? LED_RED : a.status === "idle" ? INK.soft : SCREEN).child(STATUS_WORD[a.status] ?? ""))
             .when(Boolean(program), el => el.child(h_flex().min_w(0).gap(3).items_center().text_color(INK.soft)
               .when(Boolean(a.program?.icon), el => el.child(programIcon(a.program, 11, INK.soft)))
@@ -1166,7 +860,7 @@ export default class Agents extends View {
             .when(Boolean(machine), (el) => el.child(machineChip(machine)))
             .when(this.hovered === a.address || a.pinned, (el) => el.child(pin))
             .when(party.length > 0, (el) => el.child(partyBadge(a, party))))
-          .child(this.status(a, true)));
+          .child(statusMark(a, true)));
     };
 
     // Tactile 48x48 sage-LCD Pokemon cartridge for spine tier (< 115px)
@@ -1185,7 +879,7 @@ export default class Agents extends View {
           .flex().items_center().justify_center()
           .child(image(`${ART}/pokeball-watermark.svg`).absolute().size(34).opacity(0.9))
           .child(agentSprite(a, 46, 2.5))
-          .child(div().absolute().top(2).right(2).child(this.status(a, true))));
+          .child(div().absolute().top(2).right(2).child(statusMark(a, true))));
     };
 
     // Compact 2-column sage-LCD Pokemon monitor tile for slim tier (115px - 219px)
@@ -1212,7 +906,7 @@ export default class Agents extends View {
           .child(div().min_w(0).truncate().font_family(PX).text_size(10.5).line_height("11px")
             .text_color(on ? LCD : SCREEN).child(a.space_name || label(a))))
         .when(party.length > 0, (el) => el.child(div().absolute().top(5).left(3).child(partyBadge(a, party))))
-        .child(div().absolute().top(4).right(3).child(this.status(a, true)));
+        .child(div().absolute().top(4).right(3).child(statusMark(a, true)));
     };
 
     const inner = w - 20;

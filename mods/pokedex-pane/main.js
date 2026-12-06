@@ -34,7 +34,7 @@ function icon(p, size, color) {
 function partner(pane) {
   const a = agents().find((x) => x.pane === pane);
   if (!a?.space_name) return null;
-  const key = (shared("pokedex.projects") ?? {})[a.space_name] ?? a.space_name;
+  const key = shared("pokedex.spaceKeys")?.[a.space] ?? (shared("pokedex.projects") ?? {})[a.space_name] ?? a.space_name;
   const id = (shared("pokedex.partners") ?? {})[(shared("pokedex.keys") ?? {})[key] ?? key];
   if (!Number.isInteger(id)) return null;
   const shiny = (shared("pokedex.game")?.shiny ?? []).includes(id);

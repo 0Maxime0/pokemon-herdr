@@ -104,9 +104,12 @@ function showWorkspaceScreen() {
   }
 }
 
-function mascotOf(spaceName) {
+// The agent's project mascot: its space's key from pokedex-agents ("pokedex.spaceKeys", by space id), else
+// the space name's.
+function mascotOf(a) {
+  const spaceName = a.space_name;
   if (!spaceName) return null;
-  const key = (shared("pokedex.projects") ?? {})[spaceName] ?? spaceName;
+  const key = shared("pokedex.spaceKeys")?.[a.space] ?? (shared("pokedex.projects") ?? {})[spaceName] ?? spaceName;
   const id = (shared("pokedex.partners") ?? {})[(shared("pokedex.keys") ?? {})[key] ?? key];
   return Number.isInteger(id) && id >= 1 && id <= 151 ? id : null;
 }
@@ -209,7 +212,7 @@ export default class PokedexAlerts extends View {
   agentCard(a) {
     const blocked = a.status === "blocked";
     const accent = blocked ? C.ledRed : C.ledGreen;
-    const pet = mascotOf(a.space_name);
+    const pet = mascotOf(a);
     const pic = this.icon(a.program);
     return h_flex().id(`al-${a.address}`).h(48).px(5).gap(8).items_center().flex_none()
       .child(div().w(3).h(36).flex_none().rounded(1.5).bg(accent))

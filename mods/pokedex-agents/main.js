@@ -10,7 +10,7 @@ import { OmoParty, OMO } from "./omo.js";
 import { LANES, EVERY_MS, LaneWatch, laneOf, laneName } from "./lanes.js";
 import { HOUSING, HOUSING_DARK, EDGE, KEY, KEY_HOVER, KEY_EDGE, LCD, LCD_HI, LCD_STRIP, SCREEN, SCREEN_DEEP, SCREEN_PANEL, SCREEN_RAISED, SCREEN_LINE, CYAN, CREAM, CREAM_SOFT, LED_RED, LED_AMBER, LED_GREEN, GOLD, ART, INK, LABEL, PX, sprite, machineChip, duration, statusMark } from "./look.js";
 import { openEntry, find, activeScreen, showWorkspaceScreen, openCollection, toggleSidebar } from "./screens.js";
-import { POKEMON, projectOf, savedOf, projectPet, projectIcon, agentSprite, dexNumber, chooseMascot, loadSpaceKeys, spaceKey, setSpaceKey } from "./project.js";
+import { POKEMON, projectOf, savedOf, projectPet, projectIcon, agentSprite, dexNumber, chooseMascot, SPACE_KEYS } from "./project.js";
 import { FAINT, partyOf, partyStatus, partyWord, laneRows, crewOf, partyMark, partyRow, partyLines, partyMenu } from "./party.js";
 
 const BUILD = Math.random(); // module code runs once per source version
@@ -112,7 +112,6 @@ export default class Agents extends View {
     this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}");
     this.pendingPins = JSON.parse(localStorage.getItem("pins") ?? "[]");
     this.held = JSON.parse(localStorage.getItem("held") ?? "{}");
-    loadSpaceKeys(JSON.parse(localStorage.getItem("spaceKeys") ?? "{}"));
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
     cx.timer.every(30000, (cx) => { this.keepMirror(cx); cx.notify(); });
@@ -196,8 +195,10 @@ export default class Agents extends View {
           return;
         }
         if (names[sp.name] === 1 && known[sp.name] !== key) await send("resolveProject", sp.name, key);
-        if (spaceKey(sp.id) !== key) {
-          localStorage.setItem("spaceKeys", JSON.stringify(setSpaceKey(sp.id, key, new Set(spaces().map((s) => s.id)))));
+        const keys = shared(SPACE_KEYS) ?? {};
+        if (keys[sp.id] !== key) {
+          const live = new Set(spaces().map((s) => s.id));
+          setShared(SPACE_KEYS, Object.fromEntries([...Object.entries(keys).filter(([id]) => live.has(id)), [sp.id, key]]));
           cx.notify();
         }
         this.resolvedFrom[sp.id] = cwd;

@@ -10,9 +10,11 @@ export const POKEMON = Array.from({ length: 151 }, (_, i) => i + 1);
 
 // An agent's project: its space's repo root (machine-qualified for a remote space) once resolveProjects
 // found it, else the space name. Kept by space id, since two spaces can share a name (two worktrees,
-// two unnamed spaces in folders with the same name); loaded from localStorage in init.
-let spaceKeys = {};
-export const projectOf = (a) => spaceKeys[a.space] ?? projectKey(a.space_name);
+// two unnamed spaces in folders with the same name). Published in Herdr's shared state (never sent to the
+// server) so the projects list, pane headers, picker and alerts draw the same mascot.
+export const SPACE_KEYS = "pokedex.spaceKeys";
+const spaceKey = (id) => shared(SPACE_KEYS)?.[id];
+export const projectOf = (a) => spaceKey(a.space) ?? projectKey(a.space_name);
 // The project's key in the save (a hash), as the server reported it.
 export const savedOf = (a) => shared(KEYS)?.[projectOf(a)] ?? projectOf(a);
 
@@ -21,7 +23,7 @@ export function projectPet(a) {
   const selected = shared("pokedex.partners")?.[savedOf(a)];
   if (Number.isInteger(selected) && selected >= 1 && selected <= 151) return selected - 1;
   let hash = 2166136261;
-  for (const c of spaceKeys[a.space] ?? (name || "?")) hash = Math.imul(hash ^ c.codePointAt(0), 16777619);
+  for (const c of spaceKey(a.space) ?? (name || "?")) hash = Math.imul(hash ^ c.codePointAt(0), 16777619);
   const legacy = LEGACY_POKEMON[((hash >>> 0) + (shared("retro-pokemon.steps")?.[name] ?? 0)) % LEGACY_POKEMON.length];
   return defaultPartner(legacy <= 151 ? legacy : (hash >>> 0) % 151 + 1) - 1;
 }
@@ -50,10 +52,3 @@ export const agentSprite = (a, size, lift) => (a.status === "working" ? hopping(
 export const dexNumber = (a) => String(POKEMON[projectPet(a)]).padStart(3, "0");
 // Opens the collection to pick the project's mascot from the person's catches.
 export const chooseMascot = (a) => openCollection({ mode: "mascot", project: projectOf(a), label: a.space_name, partner: POKEMON[projectPet(a)] });
-export const loadSpaceKeys = (keys) => { spaceKeys = keys ?? {}; };
-export const spaceKey = (id) => spaceKeys[id];
-// Records a space's key, dropping spaces no longer in `live`; returns every key, for saving.
-export function setSpaceKey(id, key, live) {
-  spaceKeys = Object.fromEntries([...Object.entries(spaceKeys).filter(([s]) => live.has(s)), [id, key]]);
-  return spaceKeys;
-}

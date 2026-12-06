@@ -68,7 +68,7 @@ function spaceColors() {
 }
 
 function partnerOf(w) {
-  const key = shared("pokedex.projects")?.[w.name] ?? w.name;
+  const key = shared("pokedex.spaceKeys")?.[w.id] ?? shared("pokedex.projects")?.[w.name] ?? w.name;
   const id = shared("pokedex.partners")?.[shared("pokedex.keys")?.[key] ?? key];
   return Number.isInteger(id) && id >= 1 && id <= 151 ? id : null;
 }

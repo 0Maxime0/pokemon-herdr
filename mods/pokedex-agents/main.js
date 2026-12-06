@@ -199,7 +199,6 @@ export default class Agents extends View {
         if (keys[sp.id] !== key) {
           const live = new Set(spaces().map((s) => s.id));
           setShared(SPACE_KEYS, Object.fromEntries([...Object.entries(keys).filter(([id]) => live.has(id)), [sp.id, key]]));
-          cx.notify();
         }
         this.resolvedFrom[sp.id] = cwd;
         this.resolving.delete(sp.id);

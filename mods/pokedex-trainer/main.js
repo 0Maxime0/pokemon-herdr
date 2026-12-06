@@ -515,7 +515,8 @@ export default class PokedexTrainer extends View {
     const req = embedded ? shared("pokedex.trainer.req") : null;
     if (embedded && req?.seq && req.seq !== this.lastReqSeq) {
       this.lastReqSeq = req.seq;
-      cx.spawn(async () => { this.handle.focus(); });
+      // Focus can't move during render: a timer runs it right after this frame.
+      cx.timer.after(0, () => this.handle.focus());
     }
     const v = gymNow(g);
     const gymView = v.gym || v.league || v.fame ? v : null;

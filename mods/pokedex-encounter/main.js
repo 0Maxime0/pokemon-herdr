@@ -360,7 +360,8 @@ export default class PokedexEncounter extends View {
         this.hoveredBall = null;
         this.activeKey = null;
         resetToIdle(this.anim, now);
-        if (!checking()) cx.spawn(async () => { this.handle.focus(); });
+        // Focus can't move during render: a timer runs it right after this frame.
+        if (!checking()) cx.timer.after(0, () => this.handle.focus());
       }
     }
 

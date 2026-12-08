@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, focused, props, run, spaces, shared, setShared, openOverlay, exec, theme, nextCommand, notify, window, layout, settings, checking } from "herdr";
+import { agents, focused, props, run, spaces, shared, setShared, openOverlay, exec, theme, nextCommand, notify, window, layout, settings, checking, appHome } from "herdr";
 import { game, trainerLevel, options, BADGES, CAUGHT, ALERTS, ENCOUNTER_MS, WILD_MAX, STREAK_NEED } from "./game.js";
 import { call, streakNow, weekNow, rulesMismatch } from "./server.js";
 
@@ -96,15 +96,82 @@ const C = {
   dim: "#658072",
 };
 const PIXEL = "PxPlus IBM VGA 8x16";
+
+// Agent provider quotas (quota.py), kept in shared state so the bar chip and its panel agree.
+const QUOTA_KEY = "pokedex.quota";
+const QUOTA_ICON = { claude: "icons/claude.svg", codex: "icons/codex.svg", agy: "icons/antigravity.svg" };
+const quotaIcon = (id) => QUOTA_ICON[id.split("-")[0]];
+const quotaState = () => shared(QUOTA_KEY) ?? { providers: [] };
+const quotaColor = (used) => used >= 90 ? C.ledRed : used >= 70 ? C.ledAmber : C.ledGreen;
+const titleCase = (s) => s ? s[0] + s.slice(1).toLowerCase() : "";
+// Fetches all providers, or only `ids`, and merges them into shared state in their usual order.
+// `busy` lists the providers being fetched, so each refresh button spins on its own.
+async function fetchQuota(ids = []) {
+  const want = ids.length ? ids : ["*", ...(quotaState().providers ?? []).map(q => q.id)];
+  const busy = quotaState().busy;
+  const running = Array.isArray(busy) ? busy : [];
+  if (want.every(id => running.includes(id))) return;
+  setShared(QUOTA_KEY, { ...quotaState(), busy: [...new Set([...running, ...want])] });
+  let fresh = [];
+  try {
+    const r = await exec("python3", [`${appHome()}/mods/pokedex-console/quota.py`, ...ids], { timeout: 45000 });
+    fresh = JSON.parse(r.stdout);
+  } catch (e) {
+    console.log("pokedex quota:", String(e));
+  }
+  const state = quotaState();
+  const providers = ids.length || !fresh.length ? [...(state.providers ?? [])] : [];
+  for (const p of fresh) {
+    if (ids.length && !ids.includes(p.id)) continue;
+    const at = providers.findIndex(q => q.id === p.id);
+    const old = (state.providers ?? []).find(q => q.id === p.id);
+    const next = p.error && old?.windows?.length ? { ...old, error: p.error } : { ...p, at: Date.now() };
+    if (at >= 0) providers[at] = next; else providers.push(next);
+  }
+  const still = (Array.isArray(state.busy) ? state.busy : []).filter(id => !want.includes(id));
+  setShared(QUOTA_KEY, { providers, busy: still });
+}
+// Spends one banked quota reset (Codex only), then refetches that provider.
+async function consumeReset(id) {
+  try {
+    const r = await exec("python3", [`${appHome()}/mods/pokedex-console/quota.py`, "--consume", id], { timeout: 30000 });
+    const res = JSON.parse(r.stdout);
+    notify(res.ok ? { title: "Quota reset used", body: "Codex limits were reset.", level: "success" }
+      : { title: "Quota reset failed", body: res.error, level: "error" });
+  } catch (e) {
+    notify({ title: "Quota reset failed", body: String(e), level: "error" });
+  }
+  await fetchQuota([id]);
+}
+function openQuotaPanel() {
+  const list = quotaState().providers ?? [];
+  const rows = list.reduce((n, q) => n + Math.max(1, q.windows.length), 0);
+  const height = 28 + list.length * 40 + rows * 30 + Math.max(0, list.length - 1) * 17 + 52;
+  openOverlay({ mod: "pokedex-console", kind: "popup", width: 460, height, props: { role: "quota" } });
+}
+function untilReset(ms) {
+  if (!ms) return "";
+  const s = Math.max(0, (ms - Date.now()) / 1000);
+  if (s >= 86400) return `${Math.floor(s / 86400)}d ${Math.floor(s % 86400 / 3600)}h`;
+  if (s >= 3600) return `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`;
+  return `${Math.ceil(s / 60)}m`;
+}
+function ago(ms) {
+  const m = Math.floor((Date.now() - ms) / 60000);
+  return !ms ? "never" : m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`;
+}
 const ART = "mods/pokedex-console/art";
 
 export default class PokedexConsole extends View {
   init(_props, cx) {
     this.width = 308;
-    this.git = null;
+    if (props()?.role === "quota") cx.timer.every(30000, (cx) => cx.notify());
     if (props()?.role === "status") {
-      cx.timer.every(5000, (cx) => this.refreshGit(cx));
-      this.refreshGit(cx);
+      if (!checking()) {
+        cx.timer.every(120000, () => fetchQuota());
+        cx.timer.every(30000, (cx) => cx.notify());
+        fetchQuota();
+      }
       if (!checking()) cx.timer.every(60000, () => dailyRecap());
     }
     cx.spawn(async (cx) => {
@@ -112,6 +179,7 @@ export default class PokedexConsole extends View {
         const c = await nextCommand();
         if (COMMANDS[c]) setOption(...COMMANDS[c]);
         else if (/^spawn-wild(-\d+)?$/.test(c)) { if (props()?.role === "status") spawnWild(c); }
+        else if (c === "quota") { if (props()?.role === "status") openQuotaPanel(); }
         else if (c === "recap") {
           const day = props()?.role === "status" && lastWorkDay(dayKey(new Date()));
           if (day) openRecap(day);
@@ -175,24 +243,91 @@ export default class PokedexConsole extends View {
         )));
   }
 
-  // Ahead/behind and uncommitted count for the focused terminal's folder.
-  refreshGit(cx) {
-    const cwd = focused()?.cwd;
-    const machine = spaces().find(s => s.active)?.machine ?? undefined;
-    if (!cwd) { this.git = null; cx.notify(); return; }
-    cx.spawn(async (cx) => {
-      try {
-        const r = await exec("git", ["status", "--porcelain=v2", "--branch"], { cwd, on: machine, timeout: 4000 });
-        if (r.code !== 0) { this.git = null; cx.notify(); return; }
-        const ab = r.stdout.match(/^# branch\.ab \+(\d+) -(\d+)/m);
-        const dirty = r.stdout.split("\n").filter(l => l && !l.startsWith("#")).length;
-        this.git = { ahead: ab ? +ab[1] : 0, behind: ab ? +ab[2] : 0, dirty };
-      } catch (e) {
-        console.log("pokedex status git:", String(e));
-        this.git = null;
-      }
-      cx.notify();
-    });
+  // Bar chip: per provider, its icon and its most used window with the time to its reset. Opens the panel.
+  quotaChip() {
+    const list = quotaState().providers ?? [];
+    return h_flex().id("quota-chip").flex_none().h(28).px(8).gap(9).items_center().rounded(6)
+      .bg(C.screenDeep).border_1().border_color(C.crimsonDeep).border_t(1.5)
+      .cursor_pointer().tooltip("Agent quotas").hover(s => s.bg(C.screen).border_color(C.lensCore))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => openQuotaPanel())
+      .when(list.length === 0, el => el.child(div().text_size(12).text_color(C.dim).child("Quotas\u2026")))
+      .children(list.map(q => {
+        const w = q.windows.reduce((a, b) => (b.used > (a?.used ?? -1) ? b : a), null);
+        const dim = Boolean(q.error);
+        return h_flex().flex_none().gap(4).items_center()
+          .child(image(quotaIcon(q.id)).size(14).flex_none().opacity(dim ? 0.4 : 1))
+          .child(div().text_size(12.5).font_family("Geist Mono").font_semibold()
+            .text_color(dim || !w ? C.dim : quotaColor(w.used))
+            .child(w ? `${w.used}%` : dim ? "off" : "\u2014"));
+      }));
+  }
+
+  // Detail panel (popup): per provider, name, plan, freshness, then each window as label, bar with a
+  // pace tick (how far into the window we are), percent used and time to reset.
+  quotaPanel() {
+    const { providers = [] } = quotaState();
+    const busyList = Array.isArray(quotaState().busy) ? quotaState().busy : [];
+    const busy = busyList.length > 0;
+    const refreshBtn = (id, ids, size, tip) => h_flex().id(id).size(size).flex_none().items_center().justify_center().rounded(6)
+      .cursor_pointer().tooltip(tip).hover(s => s.bg(C.screenPanel))
+      .on_click(() => fetchQuota(ids))
+      .child(div().text_size(size * 0.58).text_color(ids.some(i => busyList.includes(i)) || (!ids.length && busy) ? C.lensCore : C.muted)
+        .when(ids.some(i => busyList.includes(i)) || (!ids.length && busy), el => el.loop("opacity", { from: 0.3, to: 1, period: 600 }))
+        .child("\u21bb"));
+    const row = (w, dim) => {
+      const c = dim ? C.dim : quotaColor(w.used);
+      const pace = w.span && w.resetsAt ? 1 - Math.max(0, Math.min(1, (w.resetsAt - Date.now()) / (w.span * 1000))) : null;
+      return h_flex().h(30).gap(12).items_center()
+        .child(div().w(112).flex_none().truncate().text_size(14).text_color(C.cream).child(w.label))
+        .child(div().relative().flex_1().h(7).rounded(4).bg(C.screenPanel)
+          .child(div().absolute().left(0).top(0).h_full().rounded(4).bg(c).w(`${Math.max(1.5, Math.min(100, w.used))}%`))
+          .when(pace != null, el => el.child(div().absolute().top(-4).w(1.5).h(15).bg(C.muted).left(`${pace * 100}%`))))
+        .child(div().w(44).flex_none().flex().justify_end().text_size(14).font_family("Geist Mono").font_semibold().text_color(c).child(`${w.used}%`))
+        .child(div().w(62).flex_none().flex().justify_end().text_size(13).font_family("Geist Mono").text_color(C.muted).child(untilReset(w.resetsAt)));
+    };
+    const section = (q, i) => v_flex().gap(2)
+      .when(i > 0, el => el.child(div().h(1).my(8).bg(C.screenLine)))
+      .child(h_flex().h(36).gap(8).items_center()
+        .child(image(quotaIcon(q.id)).size(17).flex_none().opacity(q.error ? 0.45 : 1))
+        .child(div().id(`quota-name-${q.id}`).text_size(15.5).font_semibold().text_color(C.cream).child(q.name)
+          .when(Boolean(q.email), el => el.tooltip(q.email)))
+        .when(Boolean(q.plan), el => el.child(div().px(8).py(1).rounded(6).bg("#2a2350").text_size(12).text_color("#c9b8ff").child(titleCase(q.plan))))
+        .child(div().flex_1())
+        .when(q.resets != null, el => el.child(h_flex().id(`quota-resets-${q.id}`).px(7).py(1).gap(4).items_center().rounded(6)
+          .bg(q.resets > 0 ? "#173a2a" : C.screenPanel)
+          .tooltip(`${q.resets} quota reset${q.resets === 1 ? "" : "s"} available`)
+          .child(div().text_size(12).text_color(q.resets > 0 ? C.ledGreen : C.dim).child(`${q.resets} reset${q.resets === 1 ? "" : "s"}`))))
+        .when(q.resets != null, el => {
+          const ready = q.resets > 0;
+          const confirming = this.confirmReset?.id === q.id && Date.now() - this.confirmReset.at < 5000;
+          return el.child(h_flex().id(`quota-use-reset-${q.id}`).h(22).px(8).items_center().rounded(6)
+            .bg(confirming ? "#4a1d22" : ready ? "#1d3a52" : C.screenPanel)
+            .border_1().border_color(confirming ? C.ledRed : ready ? C.lensCore : C.screenLine)
+            .when(ready, b => b.cursor_pointer().hover(st => st.bg(confirming ? "#5e242a" : "#24486a")))
+            .tooltip(ready ? (confirming ? "Click again to spend one reset now" : "Spend one banked reset to reset the Codex limits") : "No reset available")
+            .on_click((_e, cx) => {
+              if (!ready) return;
+              if (confirming) { this.confirmReset = null; consumeReset(q.id); }
+              else { this.confirmReset = { id: q.id, at: Date.now() }; cx.timer.after?.(5100, (cx) => cx.notify()); }
+              cx.notify();
+            })
+            .child(div().text_size(12).font_semibold().text_color(confirming ? C.ledRed : ready ? C.lensCore : C.dim)
+              .child(confirming ? "Confirm?" : "Use reset")));
+        })
+        .child(div().id(`quota-age-${q.id}`).min_w(0).flex_shrink(1).truncate().text_size(12.5).text_color(q.error ? C.ledAmber : C.dim)
+          .when(Boolean(q.error), el => el.tooltip(q.error))
+          .child(q.error ? `offline \u00b7 ${ago(q.at)}` : `updated ${ago(q.at)}`))
+        .child(refreshBtn(`quota-refresh-${q.id}`, [q.id], 26, `Refresh ${q.name}`)))
+      .when(q.windows.length === 0, el => el.child(div().h(30).flex().items_center().text_size(13).text_color(C.dim).child(q.error ?? "No limit reported")))
+      .children(q.windows.map(w => row(w, Boolean(q.error))));
+    return v_flex().size_full().px(20).pt(14).pb(10).bg(C.screenDeep).font_family("Geist")
+      .child(v_flex().flex_1().children(providers.map(section)))
+      .child(div().h(1).bg(C.screenLine).mb(8))
+      .child(h_flex().h(32).gap(6).items_center()
+        .child(div().text_size(12).text_color(C.dim).child("Claude \u00b7 Codex \u00b7 Antigravity"))
+        .child(div().flex_1())
+        .child(refreshBtn("quota-refresh", [], 30, "Refresh all")));
   }
 
   // Family A Hardware Keycap (inspired by the Gen 1 Pokedex D-pad / control buttons)
@@ -414,8 +549,6 @@ export default class PokedexConsole extends View {
   // Unified 44px Crimson Right-Flap Hardware Control Rail: recessed mini-LCD telemetry + switch bank + counter bay + amber LED
   status() {
     const all = agents();
-    const space = spaces().find(s => s.active);
-    const current = all.find(a => a.address === focused()?.terminal);
     const t = theme();
     const counts = [
       ["blocked", "NEEDS", C.ledAmber], ["done", "DONE", C.ledGreen],
@@ -426,29 +559,12 @@ export default class PokedexConsole extends View {
       return { status, label, color, count: list.length, first: list[(at + 1) % list.length] };
     });
     const visibleCounts = counts.filter(c => c.count > 0);
-    const branch = spaces().find(s => s.active)?.branch;
-    const g = this.git;
     const blocked = all.some(a => a.status === "blocked");
     return v_flex().size_full().min_w(0).bg(C.crimsonDark).border_t(2).border_color(C.crimsonDeep).overflow_hidden()
       .child(div().h(1).w_full().flex_none().bg(C.crimson).opacity(0.35))
       .child(h_flex().flex_1().min_w(0).px(10).gap(6).items_center()
-        // Recessed dark-phosphor mini-LCD readout (active space, program, git branch)
-        .child(h_flex().min_w(0).h(28).px(8).gap(6).items_center().rounded(5)
-          .bg(C.screenDeep).border_1().border_color(C.crimsonDeep).border_t(1.5).text_size(11).text_color(C.muted)
-          .child(div().size(5).rounded(3).bg(C.lensCore).flex_none())
-          .child(div().min_w(0).max_w(160).truncate().font_semibold().text_color(C.cream).child(space?.name ?? "Herdr"))
-          .when(Boolean(current), el => el
-            .child(div().w(1).h(10).flex_none().bg(C.screenLine))
-            .child(div().min_w(0).max_w(100).truncate().font_family(PIXEL).text_size(11.5).line_height("12px")
-              .text_color(C.lcd).child((current.program?.name ?? current.app ?? "").toUpperCase())))
-          .when(Boolean(branch), el => el
-            .child(div().w(1).h(10).flex_none().bg(C.screenLine))
-            .child(div().min_w(0).max_w(130).truncate().text_size(10.5).text_color(C.lensCore).child(`\u2387 ${branch}`))
-            .when(Boolean(g?.ahead), el => el.child(div().flex_none().text_size(10.5).font_semibold().text_color(C.ledGreen).child(`\u2191${g.ahead}`)))
-            .when(Boolean(g?.behind), el => el.child(div().flex_none().text_size(10.5).font_semibold().text_color(C.ledAmber).child(`\u2193${g.behind}`)))
-            .when(Boolean(g?.dirty), el => el.child(h_flex().flex_none().gap(3).items_center()
-              .child(div().size(5).rounded(2.5).bg(C.ledAmber))
-              .child(div().font_family(PIXEL).text_size(10.5).line_height("11px").text_color(C.cream).child(String(g.dirty)))))))
+        // Recessed dark-phosphor mini-LCD readout: agent provider quotas and their resets
+        .child(this.quotaChip())
         .child(div().flex_1().min_w(4))
         // Tactile Gen 1 hardware controls (Tall grass + recessed Alert/Hard switch bank)
         .child(this.grassAndOptions(t))
@@ -480,6 +596,6 @@ export default class PokedexConsole extends View {
     return div().id("pokedex-console").size_full().min_w(0).overflow_hidden()
       .font_family("Geist")
       .on_size_change((size, cx) => { this.width = size.width; cx.notify(); })
-      .child(role === "hinge" ? this.hinge() : role === "status" ? this.status() : role === "footer" ? this.footer(w, tier) : this.brand(w, tier));
+      .child(role === "quota" ? this.quotaPanel() : role === "hinge" ? this.hinge() : role === "status" ? this.status() : role === "footer" ? this.footer(w, tier) : this.brand(w, tier));
   }
 }

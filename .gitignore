@@ -7,3 +7,6 @@ mods/*/herdr.d.ts
 mods/*/jsconfig.json
 mods/*/*.error
 node_modules/
+
+# Personal keychain entry names for the quota tracker.
+mods/pokedex-console/quota.local.json

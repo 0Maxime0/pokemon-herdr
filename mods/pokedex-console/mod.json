@@ -1,7 +1,20 @@
 {
   "place": "none",
   "palette": [
-    { "title": "Pokedex: trainer's log (last day's recap)", "command": "pokedex-console.recap", "words": "recap yesterday summary daily" },
-    { "title": "Pokedex: spawn a wild Pokemon (debug server only)", "command": "pokedex-console.spawn-wild", "words": "encounter debug test" }
+    {
+      "title": "Pokedex: trainer's log (last day's recap)",
+      "command": "pokedex-console.recap",
+      "words": "recap yesterday summary daily"
+    },
+    {
+      "title": "Pokedex: spawn a wild Pokemon (debug server only)",
+      "command": "pokedex-console.spawn-wild",
+      "words": "encounter debug test"
+    },
+    {
+      "title": "Pokedex: agent quotas (Claude, Codex, Antigravity)",
+      "command": "pokedex-console.quota",
+      "words": "quota usage limit reset claude codex agy antigravity"
+    }
   ]
 }

@@ -119,10 +119,15 @@ export default class Agents extends View {
   }
 
   keepMirror(cx) {
-    if (globalThis.pokedexMirror === BUILD) return;
-    globalThis.pokedexMirror = BUILD;
+    // One mirror for all copies. Its owner checks in every 30 s; a closed copy's tasks stop without
+    // running `finally`, so a stale check-in (not the flag alone) lets another copy take over.
+    const m = globalThis.pokedexMirror;
+    if (m?.build === BUILD && m.owner === this) { m.beat = Date.now(); return; }
+    if (m?.build === BUILD && Date.now() - m.beat < 90000) return;
+    const mine = { build: BUILD, owner: this, beat: Date.now() };
+    globalThis.pokedexMirror = mine;
     cx.spawn(async (cx) => {
-      try { await mirror(cx); } finally { if (globalThis.pokedexMirror === BUILD) globalThis.pokedexMirror = null; }
+      try { await mirror(cx); } finally { if (globalThis.pokedexMirror === mine) globalThis.pokedexMirror = null; }
     });
   }
 

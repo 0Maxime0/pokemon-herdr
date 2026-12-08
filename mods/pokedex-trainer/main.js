@@ -1,7 +1,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { shared, setShared, props, closeOverlay, openOverlay, settings, run } from "herdr";
-import { call, shareOnX, questsNow, streakNow, weekNow, gymNow } from "./server.js";
+import { shared, setShared, props, closeOverlay, openOverlay, settings, run, checking } from "herdr";
+import { call, shareOnX, questsNow, streakNow, weekNow, gymNow, syncState } from "./server.js";
 import { game, BADGES, MEDALS, GYMS, ITEMS, CAUGHT, GIFTS, STARTERS, DAYCARE, PARTY_MAX, TIERS, TUTORIAL, STREAK_NEED, progress, partyOf, itemsFor, trainerLevel, nameOf } from "./game.js";
 import { recapView } from "./recap.js";
 
@@ -64,7 +64,10 @@ export default class PokedexTrainer extends View {
     this.width = 1080;
     this.message = "";
     this.lastReqSeq = 0;
-    if (!props()?.recap) call("seen", "trainer").catch(() => {});
+    if (!props()?.recap && !checking()) {
+      call("seen", "trainer").catch(() => {});
+      if (!props()?.embedded) cx.spawn(() => syncState().catch(() => {}));
+    }
   }
 
   closeScreen() {
@@ -91,10 +94,19 @@ export default class PokedexTrainer extends View {
   }
 
   act(cx, action, ...args) {
+    if (action === "setLead" && this.savingLead) return;
+    if (action === "setLead") this.savingLead = true;
     this.message = "";
     cx.spawn(async (cx) => {
-      try { await call(action, ...args); } catch (error) { this.message = error.message; }
-      cx.notify();
+      try {
+        await call(action, ...args);
+        if (action === "setLead") await syncState();
+      } catch (error) {
+        this.message = error.message;
+      } finally {
+        if (action === "setLead") this.savingLead = false;
+        cx.notify();
+      }
     });
   }
 
@@ -415,8 +427,11 @@ export default class PokedexTrainer extends View {
       .bg(C.panel).border_1().border_color(isShiny ? C.gold + "99" : C.line)
       .child(div().h(2).w_full().flex_none().bg(isShiny ? C.gold : C.line))
       .child(h_flex().flex_1().w_full().px(8).gap(7).items_center()
-        .child(div().size(38).flex_none().rounded(6).bg(C.screen).border_1().border_color(C.line + "88")
+        .child(div().id(`lead-portrait-${m.id}`).size(38).flex_none().rounded(6).bg(C.screen).border_1().border_color(C.line + "88")
           .flex().items_center().justify_center().overflow_hidden()
+          .cursor_pointer().tooltip(`Make ${nameOf(m.id)} your party lead`)
+          .hover(el => el.border_color(C.cyan))
+          .on_click((_e, cx) => this.act(cx, "setLead", m.id))
           .child(image(`mods/pokedex-agents/pokemon/${(shared("pokedex.game")?.shiny ?? []).includes(m.id) ? "shiny/" : ""}${m.id}.png`).size(38).flex_none()))
         .child(v_flex().flex_1().min_w(0).gap(2)
           .child(h_flex().min_w(0).gap(5).items_center()
@@ -517,6 +532,7 @@ export default class PokedexTrainer extends View {
       this.lastReqSeq = req.seq;
       // Focus can't move during render: a timer runs it right after this frame.
       cx.timer.after(0, () => this.handle.focus());
+      if (!checking()) cx.spawn(() => syncState().catch(() => {}));
     }
     const v = gymNow(g);
     const gymView = v.gym || v.league || v.fame ? v : null;

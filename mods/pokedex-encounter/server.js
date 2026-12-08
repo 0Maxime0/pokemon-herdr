@@ -39,6 +39,24 @@ export const gymNow = (g) => shared(VIEW)?.gym ?? gymView(g);
 // The server's rules version when it differs from this copy's (time to run scripts/sync-game.sh).
 export const rulesMismatch = () => { const v = shared(VIEW); return v && v.rules !== RULES_VERSION ? v.rules : null; };
 
+function applyState(state) {
+  for (const key of MIRRORED) {
+    const value = state.shared[key];
+    if (value !== undefined && JSON.stringify(value) !== JSON.stringify(shared(key))) setShared(key, value);
+  }
+  if (state.view && JSON.stringify(state.view) !== JSON.stringify(shared(VIEW))) setShared(VIEW, state.view);
+}
+
+// A party editor needs an acknowledged snapshot even if the live feed is behind.
+export async function syncState() {
+  const response = await fetch(`http://${await server()}/state`);
+  if (!response.ok) throw new Error("Could not load the current Pokedex save.");
+  const state = await response.json();
+  // The live mirror still owns the one-time migration of older local saves.
+  if (shared(HERDR_MERGED) === true) applyState(state);
+  return state.shared;
+}
+
 // One request; throws only when the server can't be reached.
 async function post(action, args, at) {
   const res = await fetch(`http://${await server()}/call`, {
@@ -178,11 +196,7 @@ export async function mirror(cx) {
         }
         tries = 0;
         started = false;
-        for (const k of MIRRORED) {
-          const v = state.shared[k];
-          if (v !== undefined && JSON.stringify(v) !== JSON.stringify(shared(k))) setShared(k, v);
-        }
-        if (state.view && JSON.stringify(state.view) !== JSON.stringify(shared(VIEW))) setShared(VIEW, state.view);
+        applyState(state);
         for (const n of state.notes ?? []) {
           if (n.origin !== "herdr" || n.at <= shown) continue;
           shown = n.at;

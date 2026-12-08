@@ -3,7 +3,7 @@ import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { shared, props, closeOverlay, nextCommand, settings, run } from "herdr";
 import { POKEMON } from "./pokemon.js";
 import { game, nameOf, projectLabel, PARTY_MAX, levelOf, progress } from "./game.js";
-import { call, shareOnX } from "./server.js";
+import { call, shareOnX, syncState } from "./server.js";
 import { TYPE_STYLE, LEGENDARY_HINT, typesOf, primaryTypeStyle, categoryOf, chainOf } from "./meta.js";
 
 const CAUGHT = "pokedex.caught";
@@ -231,27 +231,46 @@ export default class PokedexCollection extends View {
   }
 
   choose(id, cx) {
+    if (this.saving) return;
+    this.saving = true;
     this.error = "";
+    const project = this.project;
+    const request = this.lastReqSeq;
     cx.spawn(async (cx) => {
       try {
-        await call("setPartner", this.project, id);
-        this.closeScreen();
+        await call("setPartner", project, id);
+        await syncState();
+        if (this.lastReqSeq === request) this.closeScreen();
       } catch (error) {
         this.error = error.message;
+      } finally {
+        this.saving = false;
         cx.notify();
       }
     });
   }
 
   toggleParty(id, cx) {
-    const party = game().party;
-    const next = party.includes(id) ? party.filter(x => x !== id) : [...party, id];
-    if (!next.length) { this.error = "Your party needs at least one Pokemon."; return; }
-    if (next.length > PARTY_MAX) { this.error = `A party holds ${PARTY_MAX}. Take one out first.`; return; }
+    if (this.saving) return;
+    const adding = !game().party.includes(id);
+    this.saving = true;
     this.error = "";
     cx.spawn(async (cx) => {
-      try { await call("setParty", next); } catch (error) { this.error = error.message; }
-      cx.notify();
+      try {
+        const state = await syncState();
+        const party = state["pokedex.game"]?.party ?? [];
+        if (party.includes(id) === adding) return;
+        const next = adding ? [...party, id] : party.filter(member => member !== id);
+        if (!next.length) throw new Error("Your party needs at least one Pokemon.");
+        if (next.length > PARTY_MAX) throw new Error(`A party holds ${PARTY_MAX}. Take one out first.`);
+        await call("setParty", next);
+        await syncState();
+      } catch (error) {
+        this.error = error.message;
+      } finally {
+        this.saving = false;
+        cx.notify();
+      }
     });
   }
 
